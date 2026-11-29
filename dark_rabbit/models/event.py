@@ -3,10 +3,9 @@ import logging
 import traceback
 
 from odoo import api, fields, models
+from odoo.service.model import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
 
 from odoo.addons.base_field_big_int import BigInt
-
-from ..tools.concurrency import CONCURRENCY_ERRORS
 
 _logger = logging.getLogger(__name__)
 
@@ -115,9 +114,9 @@ class DarkRabbitEvent(models.Model):
     def handle_message(self, message):
         """Save the message as an event and run its handler.
 
-        Concurrency errors (see CONCURRENCY_ERRORS) are raised, so that the
-        caller can retry the whole message in a new transaction. Other
-        handler errors are saved on the event.
+        Concurrency errors (PG_CONCURRENCY_EXCEPTIONS_TO_RETRY) are raised,
+        so that the caller can retry the whole message in a new
+        transaction. Other handler errors are saved on the event.
         """
         event = self._handle_message__create_event(message)
 
@@ -125,7 +124,7 @@ class DarkRabbitEvent(models.Model):
             try:
                 with self.env.cr.savepoint():
                     event.handler_id._dark_rabbit_handle_event(event)
-            except CONCURRENCY_ERRORS:
+            except PG_CONCURRENCY_EXCEPTIONS_TO_RETRY:
                 raise
             except Exception as exc:
                 _logger.error("Cannot handle message %s", message, exc_info=True)

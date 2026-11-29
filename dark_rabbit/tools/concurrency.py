@@ -2,13 +2,9 @@ import logging
 import random
 import time
 
-from psycopg2 import errors
+from odoo.service.model import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
 
 _logger = logging.getLogger(__name__)
-
-#: Errors caused by concurrent transactions. The same work usually succeeds
-#: when it is done again in a new transaction.
-CONCURRENCY_ERRORS = (errors.SerializationFailure, errors.DeadlockDetected)
 
 #: How many times to try before giving up
 MAX_TRIES = 5
@@ -32,7 +28,7 @@ def call_with_concurrency_retry(
     for attempt in range(1, tries + 1):
         try:
             return func()
-        except CONCURRENCY_ERRORS as exc:
+        except PG_CONCURRENCY_EXCEPTIONS_TO_RETRY as exc:
             if attempt >= tries:
                 _logger.error(
                     "Concurrency error is still there after %s tries, giving up",

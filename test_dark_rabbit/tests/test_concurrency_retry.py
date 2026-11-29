@@ -54,11 +54,15 @@ class TestCallWithConcurrencyRetry(TransactionCase):
 
     def test_success_after_concurrency_errors(self):
         func, calls = self._failing(
-            [errors.SerializationFailure(), errors.DeadlockDetected()]
+            [
+                errors.SerializationFailure(),
+                errors.DeadlockDetected(),
+                errors.LockNotAvailable(),
+            ]
         )
         self.assertEqual(self._call(func), "done")
-        self.assertEqual(len(calls), 3)
-        self.assertEqual(len(self.sleeps), 2)
+        self.assertEqual(len(calls), 4)
+        self.assertEqual(len(self.sleeps), 3)
         for wait in self.sleeps:
             self.assertGreaterEqual(wait, RETRY_DELAY[0])
             self.assertLessEqual(wait, RETRY_DELAY[1])
@@ -132,7 +136,11 @@ class TestHandleMessageConcurrency(TransactionCase):
         self.assertTrue(self.Handler.search([("body", "=", "hello")]))
 
     def test_concurrency_error_is_raised_for_retry(self):
-        for error in (errors.SerializationFailure, errors.DeadlockDetected):
+        for error in (
+            errors.SerializationFailure,
+            errors.DeadlockDetected,
+            errors.LockNotAvailable,
+        ):
             with self.subTest(error=error.__name__):
                 with (
                     self._patch_handler(error()),
