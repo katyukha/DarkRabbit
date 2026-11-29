@@ -2,7 +2,9 @@ import logging
 
 from .dark_connection_base import DarkRabbitConnectionBase
 
-DEFAULT_PREFETCH_COUNT = 3
+# One message at a time: on a failure or restart only this message is
+# delivered again, so the order of events is kept.
+DEFAULT_PREFETCH_COUNT = 1
 
 _logger = logging.getLogger(__name__)
 
