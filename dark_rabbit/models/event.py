@@ -26,7 +26,9 @@ class DarkRabbitEvent(models.Model):
         string="Correlation ID",
         readonly=True,
         index="btree_not_null",
-        help="Correlation ID from message properties.",
+        help="Correlation ID from message properties. "
+        "If message properties do not provide one, "
+        "then handler may find it in the body of the message.",
     )
     timestamp = BigInt(
         index=True, readonly=True, help="Timestamp from message properties"
@@ -85,6 +87,15 @@ class DarkRabbitEvent(models.Model):
         # Message is DarkRabbitMessage
         # TODO: Use SQL to ensure connect, queue and handler_id still exists
         # TODO: Avoid duplication, if message_id is available
+
+        correlation_id = message.properties.correlation_id
+        if not correlation_id and message.handler_id:
+            correlation_id = (
+                self.env["dark.rabbit.handler"]
+                .browse(message.handler_id)
+                ._dark_rabbit_get_correlation_id(message.body)
+            )
+
         return self.create(
             {
                 "connection_id": message.connection_id,
@@ -92,7 +103,7 @@ class DarkRabbitEvent(models.Model):
                 "routing_key": message.method.routing_key,
                 "handler_id": message.handler_id,
                 "body": message.body,
-                "correlation_id": message.properties.correlation_id,
+                "correlation_id": correlation_id,
                 "message_id": message.properties.message_id,
                 "message_type": message.properties.type,
                 "timestamp": message.properties.timestamp,

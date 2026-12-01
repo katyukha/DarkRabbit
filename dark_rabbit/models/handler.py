@@ -1,5 +1,7 @@
 from odoo import api, fields, models
 
+from ..tools.dark_handler import extract_correlation_id
+
 
 class DarkRabbitHandler(models.Model):
     """This model stores information about defined handlers,
@@ -63,3 +65,18 @@ class DarkRabbitHandler(models.Model):
         model = self.sudo().env[self.model_id.model]
         method = getattr(model, self.method_name)
         return method(event)
+
+    def _dark_rabbit_get_correlation_id(self, body):
+        """Find correlation ID in message body, if handler method declares
+        where to look for it.
+
+        Runs before the event is stored, so it must not raise.
+
+        :return str|None: correlation ID or None if there is no one
+        """
+        model_cls = self.env.registry.get(self.model_id.model)
+        method = getattr(model_cls, self.method_name or "", None)
+        path = getattr(method, "__dark_rabbit_correlation_id_path__", None)
+        if not path:
+            return None
+        return extract_correlation_id(body, path)

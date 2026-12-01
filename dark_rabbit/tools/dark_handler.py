@@ -1,16 +1,46 @@
 import collections
 import inspect
+import json
 
 
-def dark_rabbit_handler(name):
-    """Mark specified method ad capable of handling dark rabbit events"""
+def dark_rabbit_handler(name, correlation_id=None):
+    """Mark specified method ad capable of handling dark rabbit events
+
+    :param str name: human-readable name of the handler
+    :param str correlation_id: dot-separated path to the value in JSON body
+        of the message (for example ``payload.id``), that have to be used as
+        correlation ID of the event when message properties do not provide one.
+    """
 
     def wrapper(fn):
         # TODO: Check signature
         fn.__dark_rabbit_handler_name__ = name
+        fn.__dark_rabbit_correlation_id_path__ = correlation_id
         return fn
 
     return wrapper
+
+
+def extract_correlation_id(body, path):
+    """Find correlation ID in JSON body of the message by dot-separated path.
+
+    Runs before the event is stored, so it never raises: body that is not
+    JSON, missing key or non-scalar value just mean there is no correlation ID.
+
+    :return str|None: correlation ID or None if it cannot be found
+    """
+    try:
+        value = json.loads(body)
+    except (TypeError, ValueError):
+        return None
+    for key in path.split("."):
+        if not isinstance(value, dict):
+            return None
+        value = value.get(key)
+    # bool is subclass of int, but True/False is not an identifier
+    if isinstance(value, bool) or not isinstance(value, (str, int)):
+        return None
+    return str(value) or None
 
 
 def is_dark_rabbit_handler(func):
