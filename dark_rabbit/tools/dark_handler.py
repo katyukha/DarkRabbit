@@ -3,19 +3,21 @@ import inspect
 import json
 
 
-def dark_rabbit_handler(name, correlation_id=None):
+def dark_rabbit_handler(name, correlation_id_path=None):
     """Mark specified method ad capable of handling dark rabbit events
 
     :param str name: human-readable name of the handler
-    :param str correlation_id: dot-separated path to the value in JSON body
-        of the message (for example ``payload.id``), that have to be used as
-        correlation ID of the event when message properties do not provide one.
+    :param str correlation_id_path: dot-separated path (for example
+        ``payload.id``) to the value in the message body, that have to be
+        used as correlation ID of the event when message properties do not
+        provide one. Expects the body to be a JSON object; for any other
+        body the event is stored without correlation ID.
     """
 
     def wrapper(fn):
         # TODO: Check signature
         fn.__dark_rabbit_handler_name__ = name
-        fn.__dark_rabbit_correlation_id_path__ = correlation_id
+        fn.__dark_rabbit_correlation_id_path__ = correlation_id_path
         return fn
 
     return wrapper
