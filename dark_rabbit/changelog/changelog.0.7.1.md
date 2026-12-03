@@ -1,0 +1,1 @@
+- [FIX] Incoming events: on a serialization failure, a deadlock or a lock that is not available the event is handled again in a new transaction (up to 5 tries with a short random pause) instead of being marked as failed at once

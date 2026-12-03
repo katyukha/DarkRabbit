@@ -3,6 +3,7 @@ import logging
 import traceback
 
 from odoo import api, fields, models
+from odoo.service.model import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
 
 from odoo.addons.base_field_big_int import BigInt
 
@@ -80,12 +81,11 @@ class DarkRabbitEvent(models.Model):
         )
 
     @api.model
-    def handle_message(self, message):
+    def _handle_message__create_event(self, message):
         # Message is DarkRabbitMessage
         # TODO: Use SQL to ensure connect, queue and handler_id still exists
         # TODO: Avoid duplication, if message_id is available
-
-        event = self.create(
+        return self.create(
             {
                 "connection_id": message.connection_id,
                 "queue_id": message.queue_id,
@@ -100,19 +100,46 @@ class DarkRabbitEvent(models.Model):
             }
         )
 
+    @api.model
+    def _handle_message__mark_error(self, event, exc):
+        with self.env.cr.savepoint():
+            event.write(
+                {
+                    "error": True,
+                    "error_msg": "".join(traceback.format_exception(exc)),
+                }
+            )
+
+    @api.model
+    def handle_message(self, message):
+        """Save the message as an event and run its handler.
+
+        Concurrency errors (PG_CONCURRENCY_EXCEPTIONS_TO_RETRY) are raised,
+        so that the caller can retry the whole message in a new
+        transaction. Other handler errors are saved on the event.
+        """
+        event = self._handle_message__create_event(message)
+
         if event.handler_id:
             try:
                 with self.env.cr.savepoint():
                     event.handler_id._dark_rabbit_handle_event(event)
+            except PG_CONCURRENCY_EXCEPTIONS_TO_RETRY:
+                raise
             except Exception as exc:
                 _logger.error("Cannot handle message %s", message, exc_info=True)
-                with self.env.cr.savepoint():
-                    event.write(
-                        {
-                            "error": True,
-                            "error_msg": "".join(traceback.format_exception(exc)),
-                        }
-                    )
+                self._handle_message__mark_error(event, exc)
+        return event
+
+    @api.model
+    def handle_message_failed(self, message, exc):
+        """Save the message as a failed event, without running its handler.
+
+        Used when the message could not be handled even after retries.
+        """
+        event = self._handle_message__create_event(message)
+        self._handle_message__mark_error(event, exc)
+        return event
 
     def action_retry_handle(self):
         """Run event handler one more time for events that has handler defined"""

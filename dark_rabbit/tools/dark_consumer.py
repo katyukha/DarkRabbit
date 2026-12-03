@@ -1,8 +1,15 @@
 import logging
+import time
 
 from .dark_connection_base import DarkRabbitConnectionBase
 
-DEFAULT_PREFETCH_COUNT = 3
+# One message at a time: on a failure or restart only this message is
+# delivered again, so the order of events is kept.
+DEFAULT_PREFETCH_COUNT = 1
+
+#: Pause before a failed message is returned to the queue, so that a message
+#: that keeps failing (e.g. database is down) does not loop without a break.
+NACK_DELAY = 1  # seconds
 
 _logger = logging.getLogger(__name__)
 
@@ -104,6 +111,7 @@ class DarkRabbitConsumer(DarkRabbitConnectionBase):
             self._callback_on_message(message)
         except Exception:
             _logger.error("Cannot process message %s", message, exc_info=True)
+            time.sleep(NACK_DELAY)
             message.nack()
             # TODO: Compute fail rate, and if fail rate reaches dangerous
             # values (more than 5 seconds), then nack without requeue.
