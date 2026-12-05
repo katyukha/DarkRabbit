@@ -1,6 +1,7 @@
 import logging
 
 import pika
+from pika.adapters.blocking_connection import BlockingChannel
 
 DEFAULT_PROCESS_EVENTS_TIME_LIMIT = 0.2
 DEFAULT_PIKA_HEARTBEAT = 60
@@ -17,11 +18,11 @@ class DarkRabbitConnectionBase:
         `connection_id` keys.
     """
 
-    def __init__(self, config):
+    def __init__(self, config: dict) -> None:
         self._config = config
 
-        self._connection = None
-        self._channel = None
+        self._connection: pika.BlockingConnection | None = None
+        self._channel: BlockingChannel | None = None
 
         # By default connection is suspendend.
         # First access to connection or channel will automatically
@@ -30,34 +31,34 @@ class DarkRabbitConnectionBase:
         self._suspended = True
 
     @property
-    def connection_id(self):
+    def connection_id(self) -> int:
         return self._config["connection_id"]
 
     @property
-    def connection(self):
+    def connection(self) -> pika.BlockingConnection:
         if self._connection is None:
             self.connect()
         return self._connection
 
     @property
-    def channel(self):
+    def channel(self) -> BlockingChannel:
         if self._channel is None:
             self.connect()
         return self._channel
 
     @property
-    def config(self):
+    def config(self) -> dict:
         return self._config
 
     @property
-    def scheduled_reload(self):
+    def scheduled_reload(self) -> bool:
         return self._config.get("dark-connection-reload", False)
 
     @property
-    def suspended(self):
+    def suspended(self) -> bool:
         return self._suspended
 
-    def connect(self):
+    def connect(self) -> None:
         if self._channel is not None and not self._channel.is_closed:
             # It seems that connection already established. No further work needed.
             return
@@ -129,14 +130,14 @@ class DarkRabbitConnectionBase:
     def __exit__(self, exc_type, value, traceback):
         self.close()
 
-    def close(self):
+    def close(self) -> None:
         if self._channel is not None and not self._channel.is_closed:
             self._channel.close()
 
         if self._connection is not None and not self._connection.is_closed:
             self._connection.close()
 
-    def suspend(self):
+    def suspend(self) -> None:
         """Suspend connection.
         Closes pika connection and switches dark connection to suspeneded state.
 
@@ -147,12 +148,14 @@ class DarkRabbitConnectionBase:
         self._channel = None
         self._suspended = True
 
-    def process_data_events(self, time_limit=DEFAULT_PROCESS_EVENTS_TIME_LIMIT):
+    def process_data_events(
+        self, time_limit: float = DEFAULT_PROCESS_EVENTS_TIME_LIMIT
+    ) -> None:
         """Process data events (heartbeats, etc)"""
         if not self.suspended:
             self.connection.process_data_events(time_limit=time_limit)
 
-    def schedule_reload(self):
+    def schedule_reload(self) -> None:
         """Schedule reloading of this connection"""
         # We just modify config, thus on next connection reload, it will
         # differ, and dark rabbit will try to reload it.

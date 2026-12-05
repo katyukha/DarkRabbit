@@ -7,6 +7,8 @@ from odoo.service.model import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
 
 from odoo.addons.base_field_big_int import BigInt
 
+from ..tools.dark_consumer import DarkRabbitMessage
+
 _logger = logging.getLogger(__name__)
 
 
@@ -83,8 +85,7 @@ class DarkRabbitEvent(models.Model):
         )
 
     @api.model
-    def _handle_message__create_event(self, message):
-        # Message is DarkRabbitMessage
+    def _handle_message__create_event(self, message: DarkRabbitMessage):
         # TODO: Use SQL to ensure connect, queue and handler_id still exists
         # TODO: Avoid duplication, if message_id is available
 
@@ -112,7 +113,7 @@ class DarkRabbitEvent(models.Model):
         )
 
     @api.model
-    def _handle_message__mark_error(self, event, exc):
+    def _handle_message__mark_error(self, event, exc: Exception):
         with self.env.cr.savepoint():
             event.write(
                 {
@@ -122,7 +123,7 @@ class DarkRabbitEvent(models.Model):
             )
 
     @api.model
-    def handle_message(self, message):
+    def handle_message(self, message: DarkRabbitMessage):
         """Save the message as an event and run its handler.
 
         Concurrency errors (PG_CONCURRENCY_EXCEPTIONS_TO_RETRY) are raised,
@@ -143,7 +144,7 @@ class DarkRabbitEvent(models.Model):
         return event
 
     @api.model
-    def handle_message_failed(self, message, exc):
+    def handle_message_failed(self, message: DarkRabbitMessage, exc: Exception):
         """Save the message as a failed event, without running its handler.
 
         Used when the message could not be handled even after retries.

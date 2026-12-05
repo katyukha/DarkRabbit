@@ -5,7 +5,10 @@ import psycopg2
 
 from odoo.addons.dark_rabbit.tools.concurrency import call_with_concurrency_retry
 from odoo.addons.dark_rabbit.tools.dark_connection_pool import DarkConnectionPool
-from odoo.addons.dark_rabbit.tools.dark_consumer import DarkRabbitConsumer
+from odoo.addons.dark_rabbit.tools.dark_consumer import (
+    DarkRabbitConsumer,
+    DarkRabbitMessage,
+)
 from odoo.addons.generic_background_service import AbstractBackgroundServiceWorker
 
 _logger = logging.getLogger(__name__)
@@ -76,14 +79,14 @@ class DarkRabbitConsumerWorker(AbstractBackgroundServiceWorker):
     def on_shutdown(self):
         self._consumer_registry.close_all()
 
-    def _on_message(self, message):
+    def _on_message(self, message: DarkRabbitMessage):
         # Each try runs in its own transaction (see call_with_concurrency_retry).
         # The next message is taken only after this one is done.
         def handle():
             with self.with_env() as env:
                 env["dark.rabbit.event"].handle_message(message)
 
-        def save_failed(exc):
+        def save_failed(exc: Exception):
             with self.with_env() as env:
                 env["dark.rabbit.event"].handle_message_failed(message, exc)
 
