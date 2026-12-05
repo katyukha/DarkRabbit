@@ -80,7 +80,7 @@ class DarkRabbitOutgoingEvent(models.Model):
     def _compute_body_json_pretty(self):
         for record in self:
             try:
-                pretty = json.dumps(json.loads(record.body), indent=4)
+                pretty: str | bool = json.dumps(json.loads(record.body), indent=4)
             except Exception:
                 pretty = False
             record.body_json_pretty = pretty
@@ -112,7 +112,7 @@ class DarkRabbitOutgoingEvent(models.Model):
         body,
         correlation_id=None,
         jsonify=True,
-        tags: List[str] | str = None,
+        tags: List[str] | str | None = None,
     ):
         if tags and isinstance(tags, str):
             tags = [tags]

@@ -16,7 +16,7 @@ class Base(models.AbstractModel):
         *,
         correlation_id=None,
         jsonify=True,
-        tags: List[str] | str = None
+        tags: List[str] | str | None = None
     ):
         """Shout the message into the darkness and Dark Rabbit will come
             to deliver your message to the destination.
