@@ -4,9 +4,7 @@ from collections.abc import Callable, Iterator
 from typing import NamedTuple
 
 
-def dark_rabbit_handler(
-    name: str, correlation_id_path: str | None = None
-) -> Callable[[Callable], Callable]:
+def dark_rabbit_handler(name: str, correlation_id_path: str | None = None) -> Callable:
     """Mark specified method ad capable of handling dark rabbit events
 
     :param str name: human-readable name of the handler
@@ -19,8 +17,11 @@ def dark_rabbit_handler(
 
     def wrapper(fn: Callable) -> Callable:
         # TODO: Check signature
-        fn.__dark_rabbit_handler_name__ = name
-        fn.__dark_rabbit_correlation_id_path__ = correlation_id_path
+        # mypy cannot type attributes added to a function object
+        fn.__dark_rabbit_handler_name__ = name  # type: ignore[attr-defined]
+        fn.__dark_rabbit_correlation_id_path__ = (  # type: ignore[attr-defined]
+            correlation_id_path
+        )
         return fn
 
     return wrapper

@@ -3,13 +3,11 @@ import time
 
 import psycopg2
 
-from odoo.addons.dark_rabbit.tools.concurrency import call_with_concurrency_retry
-from odoo.addons.dark_rabbit.tools.dark_connection_pool import DarkConnectionPool
-from odoo.addons.dark_rabbit.tools.dark_consumer import (
-    DarkRabbitConsumer,
-    DarkRabbitMessage,
-)
 from odoo.addons.generic_background_service import AbstractBackgroundServiceWorker
+
+from ..tools.concurrency import call_with_concurrency_retry
+from ..tools.dark_connection_pool import DarkConnectionPool
+from ..tools.dark_consumer import DarkRabbitConsumer, DarkRabbitMessage
 
 _logger = logging.getLogger(__name__)
 

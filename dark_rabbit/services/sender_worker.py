@@ -7,9 +7,10 @@ from typing import cast
 
 import psycopg2
 
-from odoo.addons.dark_rabbit.tools.dark_connection_pool import DarkConnectionPool
-from odoo.addons.dark_rabbit.tools.dark_publisher import DarkRabbitPublisher
 from odoo.addons.generic_background_service import AbstractBackgroundServiceWorker
+
+from ..tools.dark_connection_pool import DarkConnectionPool
+from ..tools.dark_publisher import DarkRabbitPublisher
 
 _logger = logging.getLogger(__name__)
 

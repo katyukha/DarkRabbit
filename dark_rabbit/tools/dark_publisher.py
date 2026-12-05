@@ -20,7 +20,7 @@ class DarkRabbitPublisher(DarkRabbitConnectionBase):
         # These attributes are used to compute message rate for this publisher
         self._message_count = 0
         self._message_rate_time = time.time()
-        self._message_rate_prev = 0
+        self._message_rate_prev = 0.0
 
     def _update_message_rate(self) -> None:
         if (time.time() - self._message_rate_time) <= MESSAGE_RATE_INTERVAL:

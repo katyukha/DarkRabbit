@@ -51,7 +51,7 @@ class DarkRabbitMessage:
         return (
             f"cid={self.connection_id}, qid={self.queue_id}, "
             f"hid={self.handler_id}, cn={self.channel}, "
-            f"meth={self.method}, props={self.properties}, body={self.body}"
+            f"meth={self.method}, props={self.properties}, body={self.body!r}"
         )
 
 
@@ -129,10 +129,6 @@ class DarkRabbitConsumer(DarkRabbitConnectionBase):
                 exclusive=queue_config["listen_exclusive"],
                 auto_ack=False,
             )
-
-    @property
-    def listened_queues(self):
-        return self._listened_queues
 
     def _on_message(self, message: DarkRabbitMessage) -> None:
         try:

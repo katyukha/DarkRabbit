@@ -32,8 +32,11 @@ def call_with_concurrency_retry(
 
     When all tries fail, ``on_failure(exc)`` is called with the last error
     and its result is returned. Any other error is raised at once.
+    ``func`` is called at least once, even if ``tries`` is less than 1.
     """
-    for attempt in range(1, tries + 1):
+    attempt = 0
+    while True:
+        attempt += 1
         try:
             return func()
         except PG_CONCURRENCY_EXCEPTIONS_TO_RETRY as exc:
