@@ -100,6 +100,12 @@ repos:
       - id: flake8
         name: flake8
         additional_dependencies: ["flake8-bugbear==21.9.2"]
+  - repo: https://github.com/pre-commit/mirrors-mypy
+    rev: v2.4.1
+    hooks:
+      - id: mypy
+        # Check the whole scope from .mypy.ini, not only the changed files
+        pass_filenames: false
   - repo: https://github.com/OCA/pylint-odoo
     rev: v8.0.19
     hooks:

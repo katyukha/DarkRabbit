@@ -1,8 +1,12 @@
 import logging
+from collections.abc import Callable
 
 import pika.exceptions
 
-from .dark_connection_base import DEFAULT_PROCESS_EVENTS_TIME_LIMIT
+from .dark_connection_base import (
+    DEFAULT_PROCESS_EVENTS_TIME_LIMIT,
+    DarkRabbitConnectionBase,
+)
 
 _logger = logging.getLogger(__name__)
 
@@ -17,27 +21,26 @@ class DarkConnectionPool:
 
     def __init__(
         self,
-        connection_factory,
-        process_data_events_timelimit=DEFAULT_PROCESS_EVENTS_TIME_LIMIT,
-    ):
-        # Connection registry
-        # Dict: {conn_id: DarkRabbitConnectionBase}
-        self._registry = {}
+        connection_factory: Callable[[dict], DarkRabbitConnectionBase],
+        process_data_events_timelimit: float = DEFAULT_PROCESS_EVENTS_TIME_LIMIT,
+    ) -> None:
+        # Connection registry: {connection_id: connection}
+        self._registry: dict[int, DarkRabbitConnectionBase] = {}
         self._connection_factory = connection_factory
         self._process_data_events_timelimit = process_data_events_timelimit
 
     @property
-    def active_connection_ids(self):
+    def active_connection_ids(self) -> list[int]:
         """Return list of ids of active connections"""
         return list(self._registry.keys())
 
-    def get(self, connection_id):
+    def get(self, connection_id: int) -> DarkRabbitConnectionBase | None:
         return self._registry.get(connection_id)
 
-    def __getitem__(self, connection_id):
+    def __getitem__(self, connection_id: int) -> DarkRabbitConnectionBase:
         return self._registry[connection_id]
 
-    def update_config(self, config):
+    def update_config(self, config: dict[int, dict]) -> None:
         # Stop connections that are not in provided config
         stop_connection_ids = [
             conn_id for conn_id in self._registry if conn_id not in config
@@ -74,11 +77,11 @@ class DarkConnectionPool:
 
             self._registry[conn_id] = connection
 
-    def close_all(self):
+    def close_all(self) -> None:
         for connection in self._registry.values():
             connection.close()
 
-    def process_data_events(self):
+    def process_data_events(self) -> None:
         """Trigger process data events"""
         for connection in self._registry.values():
             if not connection.suspended and connection.channel.is_closed:

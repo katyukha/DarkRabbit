@@ -3,12 +3,14 @@ import datetime
 import logging
 import time
 import traceback
+from typing import cast
 
 import psycopg2
 
-from odoo.addons.dark_rabbit.tools.dark_connection_pool import DarkConnectionPool
-from odoo.addons.dark_rabbit.tools.dark_publisher import DarkRabbitPublisher
 from odoo.addons.generic_background_service import AbstractBackgroundServiceWorker
+
+from ..tools.dark_connection_pool import DarkConnectionPool
+from ..tools.dark_publisher import DarkRabbitPublisher
 
 _logger = logging.getLogger(__name__)
 
@@ -97,7 +99,7 @@ class DarkRabbitSenderWorker(AbstractBackgroundServiceWorker):
         # Close all connections on shutdown
         self._publisher_registry.close_all()
 
-    def _publish_event(self, publisher, event):
+    def _publish_event(self, publisher: DarkRabbitPublisher, event):
         """Publish event and return resyult of publish operation:
 
         :return: False on error, None on skipped event, True on success
@@ -137,16 +139,12 @@ class DarkRabbitSenderWorker(AbstractBackgroundServiceWorker):
         )
         return True
 
-    def _publisher_ready(self, publisher):
+    def _publisher_ready(self, publisher: DarkRabbitPublisher):
         """Whether ``publisher`` can accept events right now.
 
         Checked before querying: an unusable publisher must not cost a
         database round trip.
         """
-        if not publisher:
-            # Not spawned for this connection yet; may appear on a later cycle
-            return False
-
         if not publisher.can_send:
             return False
 
@@ -172,7 +170,14 @@ class DarkRabbitSenderWorker(AbstractBackgroundServiceWorker):
         events_skipped = 0
 
         for connection_id in self._publisher_registry.active_connection_ids:
-            publisher = self._publisher_registry.get(connection_id)
+            # The pool is created with DarkRabbitPublisher as its factory
+            publisher = cast(
+                DarkRabbitPublisher | None,
+                self._publisher_registry.get(connection_id),
+            )
+            if publisher is None:
+                # Not spawned for this connection yet; may appear on a later cycle
+                continue
             if not self._publisher_ready(publisher):
                 continue
 

@@ -250,7 +250,10 @@ def to_yaml(spec: RabbitSchemaSpec) -> str:
             if q.bindings:
                 b_entries = []
                 for b in q.bindings:
-                    b_entry = {"exchange": b.exchange, "routing_key": b.routing_key}
+                    b_entry: dict[str, str | bool] = {
+                        "exchange": b.exchange,
+                        "routing_key": b.routing_key,
+                    }
                     if not b.bind:
                         b_entry["bind"] = False
                     b_entries.append(b_entry)

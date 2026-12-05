@@ -12,17 +12,17 @@ MESSAGE_RATE_INTERVAL = 60
 
 
 class DarkRabbitPublisher(DarkRabbitConnectionBase):
-    def __init__(self, config):
+    def __init__(self, config: dict) -> None:
         super().__init__(config)
 
-        self._last_publish = None
+        self._last_publish: float | None = None
 
         # These attributes are used to compute message rate for this publisher
         self._message_count = 0
         self._message_rate_time = time.time()
-        self._message_rate_prev = 0
+        self._message_rate_prev = 0.0
 
-    def _update_message_rate(self):
+    def _update_message_rate(self) -> None:
         if (time.time() - self._message_rate_time) <= MESSAGE_RATE_INTERVAL:
             # Do nothing, we recompute message rate only once per MESSAGE_RATE_INTERVAL
             return
@@ -32,7 +32,7 @@ class DarkRabbitPublisher(DarkRabbitConnectionBase):
         self._message_rate_time = time.time()
 
     @property
-    def message_rate(self):
+    def message_rate(self) -> float:
         """Compute current message rate (of current iteration)"""
         if tdiff := time.time() - self._message_rate_time:
             if tdiff > 0.0005:
@@ -40,11 +40,11 @@ class DarkRabbitPublisher(DarkRabbitConnectionBase):
         return 0
 
     @property
-    def throttling_threshold(self):
+    def throttling_threshold(self) -> float:
         return self._config.get("throttling_threshold", 0.0)
 
     @property
-    def can_send(self):
+    def can_send(self) -> bool:
         if self.throttling_threshold:
             mrate = self.message_rate
             if not mrate:
@@ -52,21 +52,21 @@ class DarkRabbitPublisher(DarkRabbitConnectionBase):
             return mrate < self.throttling_threshold
         return True
 
-    def connect(self):
+    def connect(self) -> None:
         super().connect()
         self.channel.confirm_delivery()
 
     def publish(
         self,
-        exchange,
-        routing_key,
-        body,
-        message_id=None,
-        correlation_id=None,
-        timestamp=None,
-        message_type=None,
-        content_type=None,
-    ):
+        exchange: str,
+        routing_key: str,
+        body: str | bytes,
+        message_id: str | None = None,
+        correlation_id: str | None = None,
+        timestamp: int | None = None,
+        message_type: str | None = None,
+        content_type: str | None = None,
+    ) -> None:
         """Publish message"""
         props = pika.BasicProperties(
             delivery_mode=pika.DeliveryMode.Persistent,
@@ -91,7 +91,7 @@ class DarkRabbitPublisher(DarkRabbitConnectionBase):
         self._last_publish = time.time()
         self._message_count += 1
 
-    def process_data_events(self, *args, **kwargs):
+    def process_data_events(self, *args, **kwargs) -> None:
         super().process_data_events(*args, **kwargs)
 
         self._update_message_rate()

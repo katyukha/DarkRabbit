@@ -1,5 +1,10 @@
 import logging
 import time
+from collections.abc import Callable
+from typing import Literal
+
+from pika.adapters.blocking_connection import BlockingChannel
+from pika.spec import Basic, BasicProperties
 
 from .dark_connection_base import DarkRabbitConnectionBase
 
@@ -18,8 +23,16 @@ class DarkRabbitMessage:
     """Just a wrapper for RabbitMQ message"""
 
     def __init__(
-        self, channel, method, properties, body, connection_id, queue_id, handler_id
-    ):
+        self,
+        channel: BlockingChannel,
+        method: Basic.Deliver,
+        properties: BasicProperties,
+        body: bytes,
+        connection_id: int,
+        queue_id: int,
+        # False when the queue has no handler
+        handler_id: int | Literal[False],
+    ) -> None:
         self.channel = channel
         self.method = method
         self.properties = properties
@@ -28,30 +41,45 @@ class DarkRabbitMessage:
         self.queue_id = queue_id
         self.handler_id = handler_id
 
-    def ack(self):
+    def ack(self) -> None:
         self.channel.basic_ack(delivery_tag=self.method.delivery_tag)
 
-    def nack(self, requeue=True):
+    def nack(self, requeue: bool = True) -> None:
         self.channel.basic_nack(delivery_tag=self.method.delivery_tag, requeue=requeue)
 
-    def __str__(self):
+    def __str__(self) -> str:
         return (
             f"cid={self.connection_id}, qid={self.queue_id}, "
             f"hid={self.handler_id}, cn={self.channel}, "
-            f"meth={self.method}, props={self.properties}, body={self.body}"
+            f"meth={self.method}, props={self.properties}, body={self.body!r}"
         )
+
+
+MessageCallback = Callable[[DarkRabbitMessage], None]
 
 
 class DarkRabbitCallBack:
     """Wrapper around callbacks to provide extrainfo (connection and queue)"""
 
-    def __init__(self, connection_id, queue_id, handler_id, callback):
+    def __init__(
+        self,
+        connection_id: int,
+        queue_id: int,
+        handler_id: int | Literal[False],
+        callback: MessageCallback,
+    ) -> None:
         self._connection_id = connection_id
         self._queue_id = queue_id
         self._handler_id = handler_id
         self._callback = callback
 
-    def __call__(self, channel, method, properties, body):
+    def __call__(
+        self,
+        channel: BlockingChannel,
+        method: Basic.Deliver,
+        properties: BasicProperties,
+        body: bytes,
+    ) -> None:
         message = DarkRabbitMessage(
             channel,
             method,
@@ -72,10 +100,10 @@ class DarkRabbitConsumer(DarkRabbitConnectionBase):
     # TODO: Move prefetch count in connection or queue config
     def __init__(
         self,
-        consumer_config,
-        callback_on_message,
-        prefetch_count=DEFAULT_PREFETCH_COUNT,
-    ):
+        consumer_config: dict,
+        callback_on_message: MessageCallback,
+        prefetch_count: int = DEFAULT_PREFETCH_COUNT,
+    ) -> None:
         super().__init__(consumer_config)
 
         # Explicitely start connection
@@ -102,11 +130,7 @@ class DarkRabbitConsumer(DarkRabbitConnectionBase):
                 auto_ack=False,
             )
 
-    @property
-    def listened_queues(self):
-        return self._listened_queues
-
-    def _on_message(self, message):
+    def _on_message(self, message: DarkRabbitMessage) -> None:
         try:
             self._callback_on_message(message)
         except Exception:
@@ -119,5 +143,5 @@ class DarkRabbitConsumer(DarkRabbitConnectionBase):
         else:
             message.ack()
 
-    def poll_events(self):
+    def poll_events(self) -> None:
         self.process_data_events()
