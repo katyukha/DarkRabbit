@@ -76,13 +76,11 @@ class DarkRabbitEvent(models.Model):
 
     def init(self):
         res = super().init()
-        self.env.cr.execute(
-            """
+        self.env.cr.execute("""
             CREATE INDEX IF NOT EXISTS dark_rabbit_event__error__idx
                 ON dark_rabbit_event (id)
                 WHERE error = True;
-        """
-        )
+        """)
         return res
 
     @api.model

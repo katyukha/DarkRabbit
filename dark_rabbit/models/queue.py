@@ -69,16 +69,18 @@ class DarkRabbitQueue(models.Model):
             "listen_exclusive": self.listen_exclusive,
             "queue_id": self.id,
             "handler_id": self.handler_id.id,
-            "queue_declare": {
-                "durable": self.queue_declare_durable,
-                "exclusive": self.listen_exclusive,
-                "auto_delete": self.queue_declare_auto_delete,
-                "dlx": self.queue_declare_dlx,
-                "dlq": self.queue_declare_dlq,
-                "dlq_routing": self.queue_declare_dlq_routing,
-            }
-            if self.queue_declare
-            else False,
+            "queue_declare": (
+                {
+                    "durable": self.queue_declare_durable,
+                    "exclusive": self.listen_exclusive,
+                    "auto_delete": self.queue_declare_auto_delete,
+                    "dlx": self.queue_declare_dlx,
+                    "dlq": self.queue_declare_dlq,
+                    "dlq_routing": self.queue_declare_dlq_routing,
+                }
+                if self.queue_declare
+                else False
+            ),
         }
 
     def action_view_events(self):

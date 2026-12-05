@@ -82,7 +82,15 @@ enable=
   use-vim-comment,
   translation-not-lazy,
   translation-format-interpolation,
-  translation-fstring-interpolation
+  translation-fstring-interpolation,
+  # pylint core checks that flake8, bugbear and bandit do not cover
+  unreachable,
+  pointless-statement,
+  pointless-string-statement,
+  assignment-from-none,
+  redefined-builtin,
+  redundant-keyword-arg,
+  return-in-init
 
 # To be added
 #  missing-readme,

@@ -85,8 +85,7 @@ class DarkRabbitOutgoingEvent(models.Model):
             record.body_json_pretty = pretty
 
     def init(self):
-        self.env.cr.execute(
-            """
+        self.env.cr.execute("""
             -- Index used by event sender to search for new events to be sent.
             -- Column order matches sender_worker._publish_events, which
             -- queries one connection at a time: equality on connection_id
@@ -101,8 +100,7 @@ class DarkRabbitOutgoingEvent(models.Model):
             CREATE INDEX IF NOT EXISTS dark_rabbit_outgoing_event__error__idx
                 ON dark_rabbit_outgoing_event (id)
                 WHERE error = True;
-            """
-        )
+            """)
         return super().init()
 
     def add(

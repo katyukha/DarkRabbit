@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="UTF-8" ?>
 <odoo>
     <record id="view_dark_rabbit_connection_tree" model="ir.ui.view">
         <field name="model">dark.rabbit.connection</field>
@@ -122,8 +122,8 @@
         <field name="view_mode">list,form</field>
     </record>
 
-    <menuitem action="action_dark_rabbit_connection_list"
-              id="menu_dark_rabbit_connection"
+    <menuitem id="menu_dark_rabbit_connection"
+              action="action_dark_rabbit_connection_list"
               sequence="20"
               parent="dark_rabbit.menu_dark_rabbit_root"/>
 

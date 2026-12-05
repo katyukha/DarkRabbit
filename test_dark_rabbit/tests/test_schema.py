@@ -6,6 +6,7 @@ Covers:
   - Wizard reconcile: create missing, update drifted, skip existing
   - Wizard end-to-end with multiple schemas
 """
+
 import psycopg2.errors
 
 from odoo.exceptions import UserError, ValidationError
@@ -34,14 +35,12 @@ class TestParseYaml(TransactionCase):
         self.assertEqual(spec.queues, {})
 
     def test_valid_exchange(self):
-        spec = parse_yaml(
-            """
+        spec = parse_yaml("""
 exchanges:
   - name: my.events
     type: topic
     durable: true
-"""
-        )
+""")
         self.assertIn("my.events", spec.exchanges)
         ex = spec.exchanges["my.events"]
         self.assertEqual(ex.type, "topic")
@@ -49,12 +48,10 @@ exchanges:
         self.assertTrue(ex.declare)
 
     def test_exchange_defaults(self):
-        spec = parse_yaml(
-            """
+        spec = parse_yaml("""
 exchanges:
   - name: bare.exchange
-"""
-        )
+""")
         ex = spec.exchanges["bare.exchange"]
         self.assertEqual(ex.type, "topic")
         self.assertTrue(ex.durable)
@@ -62,26 +59,21 @@ exchanges:
 
     def test_invalid_exchange_type_raises(self):
         with self.assertRaises(ValueError):
-            parse_yaml(
-                """
+            parse_yaml("""
 exchanges:
   - name: bad
     type: invalid_type
-"""
-            )
+""")
 
     def test_exchange_missing_name_raises(self):
         with self.assertRaises(ValueError):
-            parse_yaml(
-                """
+            parse_yaml("""
 exchanges:
   - type: topic
-"""
-            )
+""")
 
     def test_valid_queue_with_binding(self):
-        spec = parse_yaml(
-            """
+        spec = parse_yaml("""
 exchanges:
   - name: evt
 queues:
@@ -90,8 +82,7 @@ queues:
     bindings:
       - exchange: evt
         routing_key: "my.tasks.*"
-"""
-        )
+""")
         self.assertIn("my.tasks", spec.queues)
         q = spec.queues["my.tasks"]
         self.assertTrue(q.durable)
@@ -100,12 +91,10 @@ queues:
         self.assertEqual(q.bindings[0].routing_key, "my.tasks.*")
 
     def test_queue_defaults(self):
-        spec = parse_yaml(
-            """
+        spec = parse_yaml("""
 queues:
   - name: bare.queue
-"""
-        )
+""")
         q = spec.queues["bare.queue"]
         self.assertTrue(q.declare)
         self.assertTrue(q.durable)
@@ -116,34 +105,28 @@ queues:
 
     def test_binding_missing_exchange_raises(self):
         with self.assertRaises(ValueError):
-            parse_yaml(
-                """
+            parse_yaml("""
 queues:
   - name: q
     bindings:
       - routing_key: foo
-"""
-            )
+""")
 
     def test_duplicate_exchange_in_same_spec_raises(self):
         with self.assertRaises(ValueError):
-            parse_yaml(
-                """
+            parse_yaml("""
 exchanges:
   - name: dup
   - name: dup
-"""
-            )
+""")
 
     def test_queue_with_dlx(self):
-        spec = parse_yaml(
-            """
+        spec = parse_yaml("""
 queues:
   - name: my.queue
     dlx: dead.letters
     dlq_routing: my.queue.dead
-"""
-        )
+""")
         q = spec.queues["my.queue"]
         self.assertEqual(q.dlx, "dead.letters")
         self.assertEqual(q.dlq_routing, "my.queue.dead")
@@ -160,18 +143,14 @@ queues:
 
 class TestMerge(TransactionCase):
     def test_merge_disjoint_schemas(self):
-        spec_a = parse_yaml(
-            """
+        spec_a = parse_yaml("""
 exchanges:
   - name: ex.a
-"""
-        )
-        spec_b = parse_yaml(
-            """
+""")
+        spec_b = parse_yaml("""
 exchanges:
   - name: ex.b
-"""
-        )
+""")
         merged = merge([spec_a, spec_b])
         self.assertIn("ex.a", merged.exchanges)
         self.assertIn("ex.b", merged.exchanges)
@@ -207,24 +186,20 @@ exchanges:
             merge([a, b])
 
     def test_merge_collects_all_conflicts(self):
-        a = parse_yaml(
-            """
+        a = parse_yaml("""
 exchanges:
   - name: ex1
     type: topic
   - name: ex2
     type: topic
-"""
-        )
-        b = parse_yaml(
-            """
+""")
+        b = parse_yaml("""
 exchanges:
   - name: ex1
     type: direct
   - name: ex2
     type: fanout
-"""
-        )
+""")
         with self.assertRaises(SchemaConflictError) as ctx:
             merge([a, b])
         msg = str(ctx.exception)
@@ -238,24 +213,20 @@ exchanges:
         self.assertTrue(merged.exchanges["ex"].declare)
 
     def test_merge_bindings_unioned(self):
-        a = parse_yaml(
-            """
+        a = parse_yaml("""
 queues:
   - name: q
     bindings:
       - exchange: ex
         routing_key: "a.*"
-"""
-        )
-        b = parse_yaml(
-            """
+""")
+        b = parse_yaml("""
 queues:
   - name: q
     bindings:
       - exchange: ex
         routing_key: "b.*"
-"""
-        )
+""")
         merged = merge([a, b])
         keys = {bind.routing_key for bind in merged.queues["q"].bindings}
         self.assertEqual(keys, {"a.*", "b.*"})

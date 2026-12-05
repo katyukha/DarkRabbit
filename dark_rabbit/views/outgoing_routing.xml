@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="UTF-8" ?>
 <odoo>
     <record id="view_dark_rabbit_outgoing_routing_list" model="ir.ui.view">
         <field name="model">dark.rabbit.outgoing.routing</field>
@@ -66,8 +66,8 @@
         <field name="view_mode">list,form</field>
     </record>
 
-    <menuitem action="action_dark_rabbit_outgoing_routing_list"
-              id="menu_dark_rabbit_outgoing_routing"
+    <menuitem id="menu_dark_rabbit_outgoing_routing"
+              action="action_dark_rabbit_outgoing_routing_list"
               sequence="60"
               parent="dark_rabbit.menu_dark_rabbit_root"/>
 

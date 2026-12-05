@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="UTF-8" ?>
 <odoo>
     <record id="view_dark_rabbit_handler_tree" model="ir.ui.view">
         <field name="model">dark.rabbit.handler</field>
@@ -40,8 +40,8 @@
         <field name="view_mode">list,form</field>
     </record>
 
-    <menuitem action="action_dark_rabbit_handler_list"
-              id="menu_dark_rabbit_handler"
+    <menuitem id="menu_dark_rabbit_handler"
+              action="action_dark_rabbit_handler_list"
               sequence="30"
               parent="dark_rabbit.menu_dark_rabbit_root"/>
 
