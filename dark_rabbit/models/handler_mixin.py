@@ -1,6 +1,6 @@
 from odoo import models, tools
 
-from odoo.addons.dark_rabbit.tools.dark_handler import find_dark_rabbit_handlers
+from ..tools.dark_handler import find_dark_rabbit_handlers
 
 
 class DarkRabbitHandlerMixin(models.AbstractModel):

@@ -1,7 +1,6 @@
 import json
 import logging
 import time
-from typing import List
 
 from odoo import api, fields, models
 
@@ -112,7 +111,7 @@ class DarkRabbitOutgoingEvent(models.Model):
         body,
         correlation_id=None,
         jsonify=True,
-        tags: List[str] | str | None = None,
+        tags: list[str] | str | None = None,
     ):
         if tags and isinstance(tags, str):
             tags = [tags]

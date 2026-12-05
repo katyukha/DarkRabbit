@@ -1,5 +1,4 @@
 import logging
-from typing import List
 
 from odoo import models
 
@@ -16,7 +15,7 @@ class Base(models.AbstractModel):
         *,
         correlation_id=None,
         jsonify=True,
-        tags: List[str] | str | None = None
+        tags: list[str] | str | None = None
     ):
         """Shout the message into the darkness and Dark Rabbit will come
             to deliver your message to the destination.
