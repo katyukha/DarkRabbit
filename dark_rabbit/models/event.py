@@ -75,7 +75,7 @@ class DarkRabbitEvent(models.Model):
             record.body_json_pretty = pretty
 
     def init(self):
-        super().init()
+        res = super().init()
         self.env.cr.execute(
             """
             CREATE INDEX IF NOT EXISTS dark_rabbit_event__error__idx
@@ -83,6 +83,7 @@ class DarkRabbitEvent(models.Model):
                 WHERE error = True;
         """
         )
+        return res
 
     @api.model
     def _handle_message__create_event(self, message: DarkRabbitMessage):

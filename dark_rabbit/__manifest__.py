@@ -9,7 +9,6 @@
         "generic_mixin",
         "base_field_big_int",
     ],
-    "demo": [],
     "external_dependencies": {"python": ["yaml"]},
     "data": [
         "security/ir.model.access.csv",
@@ -29,6 +28,4 @@
         "data/ir_actions_server.xml",
     ],
     "images": ["static/description/icon.png"],
-    "installable": True,
-    "auto_install": False,
 }
