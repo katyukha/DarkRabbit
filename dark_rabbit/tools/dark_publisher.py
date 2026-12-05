@@ -52,7 +52,8 @@ class DarkRabbitPublisher(DarkRabbitConnectionBase):
             return mrate < self.throttling_threshold
         return True
 
-    def connect(self) -> None:
+    # missing-return targets Odoo overrides; the base method returns None
+    def connect(self) -> None:  # pylint: disable=missing-return
         super().connect()
         self.channel.confirm_delivery()
 
@@ -91,7 +92,10 @@ class DarkRabbitPublisher(DarkRabbitConnectionBase):
         self._last_publish = time.time()
         self._message_count += 1
 
-    def process_data_events(self, *args, **kwargs) -> None:
+    # missing-return targets Odoo overrides; the base method returns None
+    def process_data_events(  # pylint: disable=missing-return
+        self, *args, **kwargs
+    ) -> None:
         super().process_data_events(*args, **kwargs)
 
         self._update_message_rate()

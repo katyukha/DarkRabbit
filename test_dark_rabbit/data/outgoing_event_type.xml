@@ -1,18 +1,18 @@
-<?xml version="1.0" encoding="UTF-8"?>
+<?xml version="1.0" encoding="UTF-8" ?>
 <odoo>
-    <record model="dark.rabbit.outgoing.event.type" id="outgoing_event_type_created">
+    <record id="outgoing_event_type_created" model="dark.rabbit.outgoing.event.type">
         <field name="code">test-record-created</field>
         <field name="name">Test Record Created</field>
-        <field name="sequence">100</field>
+        <field name="sequence" eval="100" />
     </record>
-    <record model="dark.rabbit.outgoing.event.type" id="outgoing_event_type_updated">
+    <record id="outgoing_event_type_updated" model="dark.rabbit.outgoing.event.type">
         <field name="code">test-record-updated</field>
         <field name="name">Test Record Updated</field>
-        <field name="sequence">200</field>
+        <field name="sequence" eval="200" />
     </record>
-    <record model="dark.rabbit.outgoing.event.type" id="outgoing_event_type_deleted">
+    <record id="outgoing_event_type_deleted" model="dark.rabbit.outgoing.event.type">
         <field name="code">test-record-deleted</field>
         <field name="name">Test Record Deleted</field>
-        <field name="sequence">300</field>
+        <field name="sequence" eval="300" />
     </record>
 </odoo>

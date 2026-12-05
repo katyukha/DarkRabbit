@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: true
     container:
-      image: ghcr.io/katyukha/odood/odoo/18.0:0.6.3
+      image: ghcr.io/katyukha/odood/odoo-ci/18.0:0.7.2
       # Disable image healthcheck: it polls /web/health on 8069 and stalls HttpCase test teardown.
       options: --no-healthcheck
     steps:
@@ -47,7 +47,7 @@ jobs:
     strategy:
       fail-fast: true
     container:
-      image: ghcr.io/katyukha/odood/odoo/18.0:0.6.3
+      image: ghcr.io/katyukha/odood/odoo-ci/18.0:0.7.2
       # Disable image healthcheck: it polls /web/health on 8069 and stalls HttpCase test teardown.
       options: --no-healthcheck
     # Service containers to run with `container-job`
@@ -94,7 +94,7 @@ jobs:
     strategy:
       fail-fast: true
     container:
-      image: ghcr.io/katyukha/odood/odoo/18.0:0.6.3
+      image: ghcr.io/katyukha/odood/odoo-ci/18.0:0.7.2
       # Disable image healthcheck: it polls /web/health on 8069 and stalls HttpCase test teardown.
       options: --no-healthcheck
     # Service containers to run with `container-job`

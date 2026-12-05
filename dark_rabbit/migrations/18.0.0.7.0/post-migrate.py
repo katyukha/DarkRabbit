@@ -1,5 +1,7 @@
 import logging
 
+from odoo.tools import SQL
+
 _logger = logging.getLogger(__name__)
 
 OLD_INDEX = "dark_rabbit_outgoing_event__sender_search__idx"
@@ -21,4 +23,4 @@ def migrate(cr, version):
         return
 
     _logger.info("Dropping %s, superseded by %s.", OLD_INDEX, NEW_INDEX)
-    cr.execute(f'DROP INDEX IF EXISTS "{OLD_INDEX}"')  # noqa: B907
+    cr.execute(SQL("DROP INDEX IF EXISTS %s", SQL.identifier(OLD_INDEX)))

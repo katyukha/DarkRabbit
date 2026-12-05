@@ -1,6 +1,6 @@
 import logging
 
-from odoo import _, fields, models
+from odoo import fields, models
 from odoo.exceptions import UserError
 
 from ..tools.rabbit_schema_spec import (
@@ -20,7 +20,6 @@ class ApplySchemaWizard(models.TransientModel):
     connection_id = fields.Many2one(
         comodel_name="dark.rabbit.connection",
         required=True,
-        string="Connection",
     )
     schema_ids = fields.Many2many(
         comodel_name="dark.rabbit.schema",
@@ -31,7 +30,7 @@ class ApplySchemaWizard(models.TransientModel):
         self.ensure_one()
 
         if not self.schema_ids:
-            raise UserError(_("Select at least one schema to apply."))
+            raise UserError(self.env._("Select at least one schema to apply."))
 
         specs = []
         for schema in self.schema_ids:
@@ -39,7 +38,9 @@ class ApplySchemaWizard(models.TransientModel):
                 specs.append(parse_yaml(schema.spec or ""))
             except ValueError as exc:
                 raise UserError(
-                    _("Schema %(name)s: %(error)s", name=schema.name, error=exc)
+                    self.env._(
+                        "Schema %(name)s: %(error)s", name=schema.name, error=exc
+                    )
                 ) from exc
 
         try:
@@ -112,7 +113,7 @@ class ApplySchemaWizard(models.TransientModel):
                 )
                 if not dlx:
                     raise UserError(
-                        _(
+                        self.env._(
                             "Queue %(queue)s references DLX exchange %(dlx)s "
                             "which does not exist on this connection. "
                             "Add it to a schema and apply.",
@@ -129,7 +130,7 @@ class ApplySchemaWizard(models.TransientModel):
                 )
                 if not handler:
                     raise UserError(
-                        _(
+                        self.env._(
                             "Queue %(queue)s: handler %(handler)s not found. "
                             "Make sure the module that registers it is installed.",
                             queue=q_spec.name,
@@ -160,7 +161,7 @@ class ApplySchemaWizard(models.TransientModel):
                 )
                 if not exchange:
                     raise UserError(
-                        _(
+                        self.env._(
                             "Queue %(queue)s binding references exchange "
                             "%(exchange)s which does not exist on this "
                             "connection. Add it to a schema and apply.",
@@ -201,7 +202,7 @@ class ApplySchemaWizard(models.TransientModel):
             event_type = EventType.search([("code", "=", r_spec.event_type)], limit=1)
             if not event_type:
                 raise UserError(
-                    _(
+                    self.env._(
                         "Outgoing routing: event type %(code)s not found. "
                         "Make sure the module that defines it is installed.",
                         code=r_spec.event_type,
@@ -217,7 +218,7 @@ class ApplySchemaWizard(models.TransientModel):
             )
             if not exchange:
                 raise UserError(
-                    _(
+                    self.env._(
                         "Outgoing routing for %(event_type)s: exchange "
                         "%(exchange)s does not exist on this connection. "
                         "Add it to a schema and apply.",
@@ -231,7 +232,7 @@ class ApplySchemaWizard(models.TransientModel):
                 tag = Tag.search([("code", "=", r_spec.require_tag)], limit=1)
                 if not tag:
                     raise UserError(
-                        _(
+                        self.env._(
                             "Outgoing routing for %(event_type)s: "
                             "tag %(tag)s not found.",
                             event_type=r_spec.event_type,

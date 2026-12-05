@@ -24,8 +24,7 @@ def migrate(cr, version):
     sql.create_column(cr, "dark_rabbit_outgoing_routing", "exchange_id", "int4")
 
     # Create DLX exchanges
-    cr.execute(
-        """
+    cr.execute("""
         INSERT INTO dark_rabbit_exchange
             (connection_id, name, exchange_declare, exchange_type, exchange_durable)
         SELECT connection_id, queue_declare_dlx, True, 'direct', True
@@ -36,12 +35,10 @@ def migrate(cr, version):
             WHERE dre.name = drq.queue_declare_dlx
             AND dre.connection_id = drq.connection_id
           );
-    """
-    )
+    """)
 
     # Create exchanges from bindings
-    cr.execute(
-        """
+    cr.execute("""
         INSERT INTO dark_rabbit_exchange
             (connection_id, name)
         SELECT DISTINCT drq.connection_id, drqb.exchange_name
@@ -52,12 +49,10 @@ def migrate(cr, version):
             WHERE dre.name = drqb.exchange_name
             AND dre.connection_id = drq.connection_id
         );
-    """
-    )
+    """)
 
     # Create exchanges from outgoing routings
-    cr.execute(
-        """
+    cr.execute("""
         INSERT INTO dark_rabbit_exchange
             (connection_id, name)
         SELECT DISTINCT dror.connection_id, dror.exchange
@@ -67,28 +62,22 @@ def migrate(cr, version):
             WHERE dre.name = dror.exchange
             AND dre.connection_id = dror.connection_id
         );
-    """
-    )
+    """)
 
     # Update queue bindings
-    cr.execute(
-        """
+    cr.execute("""
         UPDATE dark_rabbit_queue_binding AS drqb
         SET exchange_id = (SELECT id FROM dark_rabbit_exchange WHERE name = drqb.exchange_name)
-    """
-    )
+    """)
 
     # Update outgoing routings
-    cr.execute(
-        """
+    cr.execute("""
         UPDATE dark_rabbit_outgoing_routing AS dror
         SET exchange_id = (SELECT id FROM dark_rabbit_exchange WHERE name = dror.exchange)
-    """
-    )
+    """)
 
     # Create and configure missing DLQs
-    cr.execute(
-        """
+    cr.execute("""
         INSERT INTO dark_rabbit_queue
             (connection_id, queue_name, queue_declare, queue_declare_durable, active)
         SELECT connection_id, queue_declare_dlq, True, True, True
@@ -124,5 +113,4 @@ def migrate(cr, version):
             WHERE drqb.queue_id = drq.id
               AND drqb.exchange_name = drq.queue_declare_dlx
         )
-    """
-    )
+    """)

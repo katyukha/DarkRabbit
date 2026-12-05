@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="UTF-8" ?>
 <odoo>
     <record id="view_test_dark_rabbit_outgoing_event_list" model="ir.ui.view">
         <field name="model">test.dark.rabbit.outgoing.event</field>
@@ -32,8 +32,8 @@
         <field name="view_mode">list,form</field>
     </record>
 
-    <menuitem name="Dark Rabbit: Test Outgoing Events"
-              id="menu_dark_rabbit_tests_ougoing_event"
+    <menuitem id="menu_dark_rabbit_tests_ougoing_event"
+              name="Dark Rabbit: Test Outgoing Events"
               sequence="20"
               parent="menu_dark_rabbit_tests"
               action="action_dark_rabbit_outgoing_event_list"/>
