@@ -11,6 +11,7 @@ merge(specs)            Merge a list of specs; raise SchemaConflictError on
                         incompatible declarations for the same entity name.
 SchemaConflictError     Raised by merge() when two specs disagree.
 """
+
 from __future__ import annotations
 
 import logging

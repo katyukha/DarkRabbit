@@ -1,6 +1,6 @@
 import logging
 
-from odoo import _, api, fields, models
+from odoo import api, fields, models
 from odoo.exceptions import ValidationError
 
 from ..tools.rabbit_schema_spec import parse_yaml
@@ -39,7 +39,7 @@ class DarkRabbitSchema(models.Model):
                 parse_yaml(rec.spec)
             except ValueError as exc:
                 raise ValidationError(
-                    _(
+                    self.env._(
                         "Schema %(name)s: invalid spec — %(error)s",
                         name=rec.name,
                         error=exc,

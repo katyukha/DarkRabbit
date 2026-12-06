@@ -35,7 +35,6 @@ class DarkRabbitHandler(models.Model):
         store=True,
         readonly=True,
         index=True,
-        string="Handler Code",
         help="Unique identifier in the form model.name:method_name, "
         "used to reference this handler in schema YAML.",
     )

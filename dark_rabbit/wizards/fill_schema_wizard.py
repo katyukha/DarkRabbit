@@ -75,11 +75,9 @@ class FillSchemaFromConnectionWizard(models.TransientModel):
     schema_id = fields.Many2one(
         comodel_name="dark.rabbit.schema",
         required=True,
-        string="Schema",
     )
     connection_id = fields.Many2one(
         comodel_name="dark.rabbit.connection",
-        string="Connection",
     )
     spec = fields.Text(
         string="Generated Spec",

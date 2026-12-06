@@ -67,7 +67,7 @@ class DarkRabbitEvent(models.Model):
     def _compute_body_json_pretty(self):
         for record in self:
             try:
-                pretty = json.dumps(
+                pretty: str | bool = json.dumps(
                     json.loads(record.body), indent=4, ensure_ascii=False
                 )
             except Exception:
@@ -75,14 +75,13 @@ class DarkRabbitEvent(models.Model):
             record.body_json_pretty = pretty
 
     def init(self):
-        super().init()
-        self.env.cr.execute(
-            """
+        res = super().init()
+        self.env.cr.execute("""
             CREATE INDEX IF NOT EXISTS dark_rabbit_event__error__idx
                 ON dark_rabbit_event (id)
                 WHERE error = True;
-        """
-        )
+        """)
+        return res
 
     @api.model
     def _handle_message__create_event(self, message: DarkRabbitMessage):

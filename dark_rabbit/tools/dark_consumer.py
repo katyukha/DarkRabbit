@@ -114,11 +114,9 @@ class DarkRabbitConsumer(DarkRabbitConnectionBase):
 
         self._callback_on_message = callback_on_message
 
-        self._delivery_tags = []
-
         # # Configure listening on specified queues
         for queue_config in self._config["listen_queues"]:
-            self._delivery_tags += self.channel.basic_consume(
+            self.channel.basic_consume(
                 queue=queue_config["queue_name"],
                 on_message_callback=DarkRabbitCallBack(
                     connection_id=self._config["connection_id"],
