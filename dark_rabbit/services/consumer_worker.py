@@ -91,17 +91,18 @@ class DarkRabbitConsumerWorker(AbstractBackgroundServiceWorker):
         self._got_message = True
 
         # Each try runs in its own transaction (see call_with_concurrency_retry).
-        # The next message is taken only after this one is done.
-        def handle():
+        # The next message is taken only after this one is stored; the
+        # processor service runs its handler.
+        def store():
             with self.with_env() as env:
-                env["dark.rabbit.event"].handle_message(message)
+                env["dark.rabbit.event"].store_message(message)
 
         def save_failed(exc: Exception):
             with self.with_env() as env:
                 env["dark.rabbit.event"].handle_message_failed(message, exc)
 
         try:
-            call_with_concurrency_retry(handle, save_failed)
+            call_with_concurrency_retry(store, save_failed)
         except (psycopg2.OperationalError, psycopg2.InterfaceError):
             # Database unreachable or connection lost: the consumer requeues
             # the message, and it is stored once the database is back.

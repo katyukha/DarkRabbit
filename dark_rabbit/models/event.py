@@ -1,9 +1,11 @@
 import json
 import logging
+import time
 import traceback
 
 from odoo import api, fields, models
 from odoo.service.model import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
+from odoo.tools import SQL
 
 from odoo.addons.base_field_big_int import BigInt
 
@@ -76,6 +78,23 @@ class DarkRabbitEvent(models.Model):
     error = fields.Boolean(readonly=True)
     error_msg = fields.Text(readonly=True)
 
+    state = fields.Selection(
+        [
+            ("pending", "Pending"),
+            ("done", "Done"),
+            ("failed", "Failed"),
+            ("unhandled", "Unhandled"),
+        ],
+        required=True,
+        readonly=True,
+        help="Pending: stored, the processor has not run its handler yet. "
+        "Unhandled: its queue has no handler.",
+    )
+    processed_at = fields.Datetime(readonly=True, help="When the handler finished")
+    processing_time = fields.Float(
+        digits=(16, 3), readonly=True, help="Seconds the handler took"
+    )
+
     @api.depends("body")
     def _compute_body_json_pretty(self):
         for record in self:
@@ -93,6 +112,12 @@ class DarkRabbitEvent(models.Model):
             CREATE INDEX IF NOT EXISTS dark_rabbit_event__error__idx
                 ON dark_rabbit_event (id)
                 WHERE error = True;
+
+            -- Used by the processor to find pending events in id order
+            -- (see _lock_pending); its condition must match the index's.
+            CREATE INDEX IF NOT EXISTS dark_rabbit_event__pending__idx
+                ON dark_rabbit_event (id)
+                WHERE state = 'pending';
         """)
         return res
 
@@ -121,6 +146,7 @@ class DarkRabbitEvent(models.Model):
                 "queue_id": message.queue_id,
                 "routing_key": message.method.routing_key,
                 "handler_id": message.handler_id,
+                "state": "pending" if message.handler_id else "unhandled",
                 "body": message.body if body is None else body,
                 "correlation_id": correlation_id,
                 "message_id": message.properties.message_id,
@@ -135,31 +161,72 @@ class DarkRabbitEvent(models.Model):
         with self.env.cr.savepoint():
             event.write(
                 {
+                    "state": "failed",
                     "error": True,
                     "error_msg": "".join(traceback.format_exception(exc)),
                 }
             )
 
     @api.model
-    def handle_message(self, message: DarkRabbitMessage):
-        """Save the message as an event and run its handler.
+    def store_message(self, message: DarkRabbitMessage):
+        """Save the message as an event, without running its handler.
 
-        Concurrency errors (PG_CONCURRENCY_EXCEPTIONS_TO_RETRY) are raised,
-        so that the caller can retry the whole message in a new
-        transaction. Other handler errors are saved on the event.
+        The processor service runs the handler later (see ``_process``).
         """
-        event = self._handle_message__create_event(message)
+        return self._handle_message__create_event(message)
 
-        if event.handler_id:
-            try:
-                with self.env.cr.savepoint():
-                    event.handler_id._dark_rabbit_handle_event(event)
-            except PG_CONCURRENCY_EXCEPTIONS_TO_RETRY:
-                raise
-            except Exception as exc:
-                _logger.error("Cannot handle message %s", message, exc_info=True)
-                self._handle_message__mark_error(event, exc)
-        return event
+    @api.model
+    def _lock_pending(self, limit: int):
+        """Lock and return up to ``limit`` pending events, oldest first.
+
+        Events locked by another transaction are skipped. The lock lasts until
+        the end of the transaction.
+        """
+        # The query below must see states written through the ORM earlier in
+        # this transaction
+        self.flush_model(["state"])
+        self.env.cr.execute(
+            SQL(
+                """
+                SELECT id FROM dark_rabbit_event
+                 WHERE state = 'pending'
+                 ORDER BY id
+                 LIMIT %s
+                   FOR UPDATE SKIP LOCKED
+                """,
+                limit,
+            )
+        )
+        return self.browse([row[0] for row in self.env.cr.fetchall()])
+
+    def _process(self):
+        """Run the handler of this event and save the outcome on it.
+
+        Concurrency errors (PG_CONCURRENCY_EXCEPTIONS_TO_RETRY) are raised
+        with the handler's changes rolled back: a retry in the same
+        transaction would fail the same way, so the caller retries the event
+        in a new one. Other handler errors mark the event as failed.
+        """
+        self.ensure_one()
+        values: dict = {"state": "done"}
+        started = time.monotonic()
+        try:
+            with self.env.cr.savepoint():
+                self.handler_id._dark_rabbit_handle_event(self)
+        except PG_CONCURRENCY_EXCEPTIONS_TO_RETRY:
+            raise
+        except Exception as exc:
+            _logger.error("Cannot handle event %s", self.id, exc_info=True)
+            values.update(
+                state="failed",
+                error=True,
+                error_msg="".join(traceback.format_exception(exc)),
+            )
+        values.update(
+            processed_at=fields.Datetime.now(),
+            processing_time=time.monotonic() - started,
+        )
+        self.write(values)
 
     @api.model
     def handle_message_failed(self, message: DarkRabbitMessage, exc: Exception):
@@ -176,16 +243,24 @@ class DarkRabbitEvent(models.Model):
         return event
 
     def action_retry_handle(self):
-        """Run event handler one more time for events that has handler defined"""
+        """Run event handler one more time for events that has handler defined.
+
+        Pending events are skipped: the processor runs them.
+        """
         for record in self.search(
-            [("id", "in", self.ids)], order="timestamp ASC, id ASC"
+            [("id", "in", self.ids), ("state", "!=", "pending")],
+            order="timestamp ASC, id ASC",
         ):
             if record.handler_id:
+                started = time.monotonic()
                 record.handler_id._dark_rabbit_handle_event(record)
                 record.write(
                     {
+                        "state": "done",
                         "error": False,
                         "error_msg": False,
+                        "processed_at": fields.Datetime.now(),
+                        "processing_time": time.monotonic() - started,
                     }
                 )
 

@@ -130,8 +130,15 @@ class TestHandleMessageConcurrency(TransactionCase):
             type(self.Handler), "_on_dark_rabbit_event", side_effect=side_effect
         )
 
+    def _handle(self, body="hello"):
+        """Store the message and run its handler, as the processor does"""
+        event = self.Event.store_message(self._message(body))
+        event._process()
+        return event
+
     def test_handled_message(self):
-        event = self.Event.handle_message(self._message("hello"))
+        event = self._handle("hello")
+        self.assertEqual(event.state, "done")
         self.assertFalse(event.error)
         self.assertTrue(self.Handler.search([("body", "=", "hello")]))
 
@@ -146,12 +153,13 @@ class TestHandleMessageConcurrency(TransactionCase):
                     self._patch_handler(error()),
                     self.assertRaises(error),
                 ):
-                    self.Event.handle_message(self._message())
+                    self._handle()
 
     @mute_logger(EVENT_LOGGER)
     def test_other_error_is_saved_on_event(self):
         with self._patch_handler(ValueError("boom")):
-            event = self.Event.handle_message(self._message())
+            event = self._handle()
+        self.assertEqual(event.state, "failed")
         self.assertTrue(event.error)
         self.assertIn("boom", event.error_msg)
 
@@ -160,6 +168,7 @@ class TestHandleMessageConcurrency(TransactionCase):
             event = self.Event.handle_message_failed(
                 self._message("lost"), errors.SerializationFailure("conflict")
             )
+        self.assertEqual(event.state, "failed")
         self.assertTrue(event.error)
         self.assertIn("SerializationFailure", event.error_msg)
         self.assertEqual(event.handler_id, self.handler)

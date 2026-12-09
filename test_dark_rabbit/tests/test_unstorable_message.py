@@ -90,7 +90,7 @@ class TestUnstorableMessage(TransactionCase):
         with (
             patch.object(
                 type(self.Event),
-                "handle_message",
+                "store_message",
                 side_effect=psycopg2.OperationalError("server closed the connection"),
             ),
             self.assertRaises(psycopg2.OperationalError),
@@ -102,7 +102,7 @@ class TestUnstorableMessage(TransactionCase):
     def test_error_is_raised_when_failed_event_cannot_be_stored(self):
         with (
             patch.object(
-                type(self.Event), "handle_message", side_effect=ValueError("store")
+                type(self.Event), "store_message", side_effect=ValueError("store")
             ),
             patch.object(
                 type(self.Event),
