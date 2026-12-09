@@ -100,7 +100,19 @@ class DarkRabbitConsumerWorker(AbstractBackgroundServiceWorker):
             with self.with_env() as env:
                 env["dark.rabbit.event"].handle_message_failed(message, exc)
 
-        call_with_concurrency_retry(handle, save_failed)
+        try:
+            call_with_concurrency_retry(handle, save_failed)
+        except (psycopg2.OperationalError, psycopg2.InterfaceError):
+            # Database unreachable or connection lost: the consumer requeues
+            # the message, and it is stored once the database is back.
+            raise
+        except Exception as exc:
+            # A message that cannot be stored as it is (for example a body
+            # that is not valid UTF-8) would come back on every redelivery and
+            # block the queue. Store it as a failed event instead; if that
+            # fails too, the error reaches the consumer, which requeues it.
+            _logger.error("Cannot store message %s", message, exc_info=True)
+            save_failed(exc)
 
     def run_service(self):
         self._got_message = False

@@ -12,6 +12,19 @@ from ..tools.dark_consumer import DarkRabbitMessage
 _logger = logging.getLogger(__name__)
 
 
+def _storable_body(body: bytes | str) -> str:
+    """Return the body as text PostgreSQL accepts.
+
+    Bytes that are not valid UTF-8 and NUL characters are written as escapes
+    (``\\xe9``, ``\\x00``). The bytes the sender sent stay readable, and a
+    JSON body no longer parses, so a manual retry fails instead of handling
+    an altered body.
+    """
+    if isinstance(body, bytes):
+        body = body.decode("utf-8", errors="backslashreplace")
+    return body.replace("\x00", "\\x00")
+
+
 class DarkRabbitEvent(models.Model):
     _name = "dark.rabbit.event"
     _description = "Dark Rabbit: Event"
@@ -84,7 +97,13 @@ class DarkRabbitEvent(models.Model):
         return res
 
     @api.model
-    def _handle_message__create_event(self, message: DarkRabbitMessage):
+    def _handle_message__create_event(
+        self, message: DarkRabbitMessage, body: bytes | str | None = None
+    ):
+        """Store the message as an event.
+
+        :param body: body to store instead of the message's own
+        """
         # TODO: Use SQL to ensure connect, queue and handler_id still exists
         # TODO: Avoid duplication, if message_id is available
 
@@ -102,7 +121,7 @@ class DarkRabbitEvent(models.Model):
                 "queue_id": message.queue_id,
                 "routing_key": message.method.routing_key,
                 "handler_id": message.handler_id,
-                "body": message.body,
+                "body": message.body if body is None else body,
                 "correlation_id": correlation_id,
                 "message_id": message.properties.message_id,
                 "message_type": message.properties.type,
@@ -146,9 +165,13 @@ class DarkRabbitEvent(models.Model):
     def handle_message_failed(self, message: DarkRabbitMessage, exc: Exception):
         """Save the message as a failed event, without running its handler.
 
-        Used when the message could not be handled even after retries.
+        Used when the message could not be handled even after retries, or
+        could not be stored as it is. The parts of the body PostgreSQL cannot
+        store as text are escaped.
         """
-        event = self._handle_message__create_event(message)
+        event = self._handle_message__create_event(
+            message, body=_storable_body(message.body)
+        )
         self._handle_message__mark_error(event, exc)
         return event
 

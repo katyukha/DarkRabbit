@@ -4,3 +4,4 @@ from . import test_connection_reconnect
 from . import test_concurrency_retry
 from . import test_event_correlation_id
 from . import test_consumer_poll_sleep
+from . import test_unstorable_message
