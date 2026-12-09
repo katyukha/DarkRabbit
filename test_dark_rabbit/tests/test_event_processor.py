@@ -216,7 +216,6 @@ class TestEventProcessor(TransactionCase):
 
         (failed | pending).action_retry_handle()
         self.assertEqual(failed.state, "done")
-        self.assertFalse(failed.error)
         self.assertFalse(failed.error_msg)
         self.assertEqual(pending.state, "pending")
         self.assertEqual(self.handled, ["a", "a"])

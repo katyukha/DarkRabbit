@@ -74,7 +74,7 @@ class TestUnstorableMessage(TransactionCase):
         self.worker._on_message(self._message(b'{"name": "caf\xe9"}'))
         event = self._events()
         self.assertEqual(len(event), 1)
-        self.assertTrue(event.error)
+        self.assertEqual(event.state, "failed")
         self.assertIn("UnicodeDecodeError", event.error_msg)
         self.assertEqual(event.body, '{"name": "caf\\xe9"}')
 
@@ -83,7 +83,7 @@ class TestUnstorableMessage(TransactionCase):
         self.worker._on_message(self._message(b'{"name": "a\x00b"}'))
         event = self._events()
         self.assertEqual(len(event), 1)
-        self.assertTrue(event.error)
+        self.assertEqual(event.state, "failed")
         self.assertEqual(event.body, '{"name": "a\\x00b"}')
 
     def test_connection_error_is_raised_for_requeue(self):

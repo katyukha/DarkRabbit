@@ -62,7 +62,6 @@ class TestHandleMessageConcurrency(TransactionCase):
     def test_handled_message(self):
         event = self._handle("hello")
         self.assertEqual(event.state, "done")
-        self.assertFalse(event.error)
         self.assertTrue(self.Handler.search([("body", "=", "hello")]))
 
     def test_concurrency_error_is_raised_for_retry(self):
@@ -83,7 +82,6 @@ class TestHandleMessageConcurrency(TransactionCase):
         with self._patch_handler(ValueError("boom")):
             event = self._handle()
         self.assertEqual(event.state, "failed")
-        self.assertTrue(event.error)
         self.assertIn("boom", event.error_msg)
 
     def test_failed_message_is_saved_without_handling(self):
@@ -92,7 +90,6 @@ class TestHandleMessageConcurrency(TransactionCase):
                 self._message("lost"), errors.SerializationFailure("conflict")
             )
         self.assertEqual(event.state, "failed")
-        self.assertTrue(event.error)
         self.assertIn("SerializationFailure", event.error_msg)
         self.assertEqual(event.handler_id, self.handler)
         self.assertEqual(event.read_as_json(), {"body": "lost"})

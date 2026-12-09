@@ -75,7 +75,6 @@ class DarkRabbitEvent(models.Model):
         compute="_compute_body_json_pretty", readonly=True, store=False
     )
 
-    error = fields.Boolean(readonly=True)
     error_msg = fields.Text(readonly=True)
 
     state = fields.Selection(
@@ -109,9 +108,10 @@ class DarkRabbitEvent(models.Model):
     def init(self):
         res = super().init()
         self.env.cr.execute("""
-            CREATE INDEX IF NOT EXISTS dark_rabbit_event__error__idx
+            -- Failed events are few among all events
+            CREATE INDEX IF NOT EXISTS dark_rabbit_event__failed__idx
                 ON dark_rabbit_event (id)
-                WHERE error = True;
+                WHERE state = 'failed';
 
             -- Used by the processor to find pending events in id order
             -- (see _lock_pending); its condition must match the index's.
@@ -162,7 +162,6 @@ class DarkRabbitEvent(models.Model):
             event.write(
                 {
                     "state": "failed",
-                    "error": True,
                     "error_msg": "".join(traceback.format_exception(exc)),
                 }
             )
@@ -219,7 +218,6 @@ class DarkRabbitEvent(models.Model):
             _logger.error("Cannot handle event %s", self.id, exc_info=True)
             values.update(
                 state="failed",
-                error=True,
                 error_msg="".join(traceback.format_exception(exc)),
             )
         values.update(
@@ -256,7 +254,6 @@ class DarkRabbitEvent(models.Model):
                 record.write(
                     {
                         "state": "done",
-                        "error": False,
                         "error_msg": False,
                         "processed_at": fields.Datetime.now(),
                         "processing_time": time.monotonic() - started,
