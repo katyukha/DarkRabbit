@@ -7,86 +7,9 @@ from psycopg2 import errors
 from odoo.tests.common import TransactionCase
 from odoo.tools import mute_logger
 
-from odoo.addons.dark_rabbit.tools.concurrency import (
-    MAX_TRIES,
-    RETRY_DELAY,
-    call_with_concurrency_retry,
-)
 from odoo.addons.dark_rabbit.tools.dark_consumer import DarkRabbitMessage
 
-CONCURRENCY_LOGGER = "odoo.addons.dark_rabbit.tools.concurrency"
 EVENT_LOGGER = "odoo.addons.dark_rabbit.models.event"
-
-
-class TestCallWithConcurrencyRetry(TransactionCase):
-    """Retry loop alone: no transactions, sleep is recorded instead."""
-
-    def setUp(self):
-        super().setUp()
-        self.sleeps = []
-        self.failures = []
-
-    def _call(self, func):
-        return call_with_concurrency_retry(
-            func,
-            on_failure=lambda exc: self.failures.append(exc) or "failed",
-            sleep=self.sleeps.append,
-        )
-
-    def _failing(self, errors_to_raise, result="done"):
-        errors_to_raise = list(errors_to_raise)
-        calls = []
-
-        def func():
-            calls.append(1)
-            if errors_to_raise:
-                raise errors_to_raise.pop(0)
-            return result
-
-        return func, calls
-
-    def test_success_at_first_try(self):
-        func, calls = self._failing([])
-        self.assertEqual(self._call(func), "done")
-        self.assertEqual(len(calls), 1)
-        self.assertEqual(self.sleeps, [])
-        self.assertEqual(self.failures, [])
-
-    def test_success_after_concurrency_errors(self):
-        func, calls = self._failing(
-            [
-                errors.SerializationFailure(),
-                errors.DeadlockDetected(),
-                errors.LockNotAvailable(),
-            ]
-        )
-        self.assertEqual(self._call(func), "done")
-        self.assertEqual(len(calls), 4)
-        self.assertEqual(len(self.sleeps), 3)
-        for wait in self.sleeps:
-            self.assertGreaterEqual(wait, RETRY_DELAY[0])
-            self.assertLessEqual(wait, RETRY_DELAY[1])
-        self.assertEqual(self.failures, [])
-
-    @mute_logger(CONCURRENCY_LOGGER)
-    def test_give_up_after_max_tries(self):
-        last_error = errors.SerializationFailure()
-        func, calls = self._failing(
-            [errors.SerializationFailure()] * (MAX_TRIES - 1) + [last_error]
-        )
-        self.assertEqual(self._call(func), "failed")
-        self.assertEqual(len(calls), MAX_TRIES)
-        # No pause after the last try
-        self.assertEqual(len(self.sleeps), MAX_TRIES - 1)
-        self.assertEqual(self.failures, [last_error])
-
-    def test_other_errors_are_not_retried(self):
-        func, calls = self._failing([ValueError("boom")])
-        with self.assertRaises(ValueError):
-            self._call(func)
-        self.assertEqual(len(calls), 1)
-        self.assertEqual(self.sleeps, [])
-        self.assertEqual(self.failures, [])
 
 
 class TestHandleMessageConcurrency(TransactionCase):

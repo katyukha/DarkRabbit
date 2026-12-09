@@ -5,7 +5,6 @@ import psycopg2
 
 from odoo.addons.generic_background_service import AbstractBackgroundServiceWorker
 
-from ..tools.concurrency import call_with_concurrency_retry
 from ..tools.dark_connection_pool import DarkConnectionPool
 from ..tools.dark_consumer import DarkRabbitConsumer, DarkRabbitMessage
 
@@ -90,22 +89,15 @@ class DarkRabbitConsumerWorker(AbstractBackgroundServiceWorker):
     def _on_message(self, message: DarkRabbitMessage):
         self._got_message = True
 
-        # Each try runs in its own transaction (see call_with_concurrency_retry).
         # The next message is taken only after this one is stored; the
         # processor service runs its handler.
-        def store():
+        try:
             with self.with_env() as env:
                 env["dark.rabbit.event"].store_message(message)
-
-        def save_failed(exc: Exception):
-            with self.with_env() as env:
-                env["dark.rabbit.event"].handle_message_failed(message, exc)
-
-        try:
-            call_with_concurrency_retry(store, save_failed)
         except (psycopg2.OperationalError, psycopg2.InterfaceError):
-            # Database unreachable or connection lost: the consumer requeues
-            # the message, and it is stored once the database is back.
+            # Database unreachable, connection lost or a concurrency error
+            # (psycopg2 counts these as operational errors): the consumer
+            # requeues the message, and it is stored on a later delivery.
             raise
         except Exception as exc:
             # A message that cannot be stored as it is (for example a body
@@ -113,7 +105,8 @@ class DarkRabbitConsumerWorker(AbstractBackgroundServiceWorker):
             # block the queue. Store it as a failed event instead; if that
             # fails too, the error reaches the consumer, which requeues it.
             _logger.error("Cannot store message %s", message, exc_info=True)
-            save_failed(exc)
+            with self.with_env() as env:
+                env["dark.rabbit.event"].handle_message_failed(message, exc)
 
     def run_service(self):
         self._got_message = False

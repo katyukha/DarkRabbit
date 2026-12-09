@@ -6,8 +6,6 @@ from odoo.service.model import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
 
 from odoo.addons.generic_background_service import AbstractBackgroundServiceWorker
 
-from ..tools.concurrency import MAX_TRIES, RETRY_DELAY
-
 _logger = logging.getLogger(__name__)
 
 # Most events in one batch; a batch is one transaction
@@ -19,6 +17,14 @@ BATCH_TIME_LIMIT = 5
 
 # Pause before looking for new events when none were left (seconds)
 POLLING_INTERVAL = 0.3
+
+# Tries for an event whose handler hits concurrency errors; after the last one
+# the event is marked failed
+MAX_TRIES = 5
+
+# Random pause before the next try of such an event (seconds). Random, so that
+# two conflicting processes do not retry at the same moment.
+RETRY_DELAY = (0.1, 1.0)
 
 
 class DarkRabbitProcessorWorker(AbstractBackgroundServiceWorker):
@@ -87,7 +93,7 @@ class DarkRabbitProcessorWorker(AbstractBackgroundServiceWorker):
             return wait
 
         _logger.error(
-            "Concurrency error on event %s is still there after %s tries, " "giving up",
+            "Concurrency error on event %s is still there after %s tries, giving up",
             event.id,
             tries,
             exc_info=exc,

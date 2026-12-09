@@ -232,9 +232,8 @@ class DarkRabbitEvent(models.Model):
     def handle_message_failed(self, message: DarkRabbitMessage, exc: Exception):
         """Save the message as a failed event, without running its handler.
 
-        Used when the message could not be handled even after retries, or
-        could not be stored as it is. The parts of the body PostgreSQL cannot
-        store as text are escaped.
+        Used when the message could not be stored as it is. The parts of the
+        body PostgreSQL cannot store as text are escaped.
         """
         event = self._handle_message__create_event(
             message, body=_storable_body(message.body)

@@ -11,10 +11,11 @@ from odoo.tools import mute_logger
 from odoo.addons.dark_rabbit.models import event as event_module
 from odoo.addons.dark_rabbit.services import processor_worker
 from odoo.addons.dark_rabbit.services.processor_worker import (
+    MAX_TRIES,
     POLLING_INTERVAL,
+    RETRY_DELAY,
     DarkRabbitProcessorWorker,
 )
-from odoo.addons.dark_rabbit.tools.concurrency import MAX_TRIES, RETRY_DELAY
 from odoo.addons.dark_rabbit.tools.dark_consumer import DarkRabbitMessage
 
 EVENT_LOGGER = "odoo.addons.dark_rabbit.models.event"

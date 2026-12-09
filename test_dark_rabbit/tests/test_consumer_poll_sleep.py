@@ -1,8 +1,8 @@
+import contextlib
 from unittest import mock
 
 from odoo.tests.common import TransactionCase
 
-from odoo.addons.dark_rabbit.services import consumer_worker
 from odoo.addons.dark_rabbit.services.consumer_worker import (
     POLLING_CYCLE_INTERVAL,
     DarkRabbitConsumerWorker,
@@ -38,7 +38,10 @@ class TestConsumerPollSleep(TransactionCase):
         self.pool = FakeRegistry(self.worker)
         self.worker._consumer_registry = self.pool
 
-        patcher = mock.patch.object(consumer_worker, "call_with_concurrency_retry")
+        self.worker.with_env = lambda: contextlib.nullcontext(self.env)
+        patcher = mock.patch.object(
+            type(self.env["dark.rabbit.event"]), "store_message"
+        )
         self.handle = patcher.start()
         self.addCleanup(patcher.stop)
 
