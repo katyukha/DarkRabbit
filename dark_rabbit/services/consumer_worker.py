@@ -41,9 +41,12 @@ class DarkRabbitConsumerWorker(AbstractBackgroundServiceWorker):
 
         self._reload_timestamp = None
 
+        # Set when the current polling cycle handled at least one message
+        self._got_message = False
+
     def get_sleep_timeout(self):
-        # The time between polling cycles (Calls to run_service)
-        return POLLING_CYCLE_INTERVAL
+        # No pause while messages flow; pause when idle to avoid a busy loop
+        return 0 if self._got_message else POLLING_CYCLE_INTERVAL
 
     def on_init(self):
         # We have to reload consumers on init
@@ -78,6 +81,8 @@ class DarkRabbitConsumerWorker(AbstractBackgroundServiceWorker):
         self._consumer_registry.close_all()
 
     def _on_message(self, message: DarkRabbitMessage):
+        self._got_message = True
+
         # Each try runs in its own transaction (see call_with_concurrency_retry).
         # The next message is taken only after this one is done.
         def handle():
@@ -91,6 +96,8 @@ class DarkRabbitConsumerWorker(AbstractBackgroundServiceWorker):
         call_with_concurrency_retry(handle, save_failed)
 
     def run_service(self):
+        self._got_message = False
+
         # Reload consumers if needed
         if (
             self._reload_timestamp

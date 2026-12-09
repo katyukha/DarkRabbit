@@ -3,3 +3,4 @@ from . import test_sender_publish_loop
 from . import test_connection_reconnect
 from . import test_concurrency_retry
 from . import test_event_correlation_id
+from . import test_consumer_poll_sleep
