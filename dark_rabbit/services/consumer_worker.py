@@ -48,6 +48,13 @@ class DarkRabbitConsumerWorker(AbstractBackgroundServiceWorker):
         # No pause while messages flow; pause when idle to avoid a busy loop
         return 0 if self._got_message else POLLING_CYCLE_INTERVAL
 
+    # missing-return targets Odoo overrides; the base method returns None
+    def on_error(self, exc: Exception) -> None:  # pylint: disable=missing-return
+        # A cycle that raised after handling a message must still pause
+        # before the next one, or a persistent error repeats with no wait.
+        self._got_message = False
+        super().on_error(exc)
+
     def on_init(self):
         # We have to reload consumers on init
         self.reload_consumers()
