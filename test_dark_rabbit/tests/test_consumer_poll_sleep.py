@@ -10,15 +10,19 @@ from odoo.addons.dark_rabbit.services.consumer_worker import (
 
 
 class FakeRegistry:
-    """Stands in for DarkConnectionPool: delivers queued messages per poll."""
+    """Stands in for DarkConnectionPool: delivers queued messages per poll,
+    then raises ``error`` if one is set."""
 
     def __init__(self, worker):
         self._worker = worker
         self.messages = []
+        self.error = None
 
     def process_data_events(self):
         while self.messages:
             self._worker._on_message(self.messages.pop(0))
+        if self.error:
+            raise self.error
 
 
 class TestConsumerPollSleep(TransactionCase):
@@ -51,4 +55,16 @@ class TestConsumerPollSleep(TransactionCase):
 
         # Next idle cycle pauses again
         self.worker.run_service()
+        self.assertEqual(self.worker.get_sleep_timeout(), POLLING_CYCLE_INTERVAL)
+
+    def test_cycle_failing_after_message_sleeps(self):
+        # A later connection fails after an earlier one delivered a message
+        self.pool.messages = ["msg"]
+        self.pool.error = ValueError("connection failure")
+        with self.assertRaises(ValueError) as ctx:
+            self.worker.run_service()
+        self.assertEqual(self.worker.get_sleep_timeout(), 0)
+
+        # The base worker loop calls on_error, then sleeps
+        self.worker.on_error(ctx.exception)
         self.assertEqual(self.worker.get_sleep_timeout(), POLLING_CYCLE_INTERVAL)
