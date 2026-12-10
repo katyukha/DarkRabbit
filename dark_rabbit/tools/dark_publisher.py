@@ -67,6 +67,7 @@ class DarkRabbitPublisher(DarkRabbitConnectionBase):
         timestamp: int | None = None,
         message_type: str | None = None,
         content_type: str | None = None,
+        app_id: str | None = None,
     ) -> None:
         """Publish message"""
         props = pika.BasicProperties(
@@ -82,6 +83,8 @@ class DarkRabbitPublisher(DarkRabbitConnectionBase):
             props.type = message_type
         if content_type:
             props.content_type = content_type
+        if app_id:
+            props.app_id = app_id
 
         self.channel.basic_publish(
             exchange=exchange,

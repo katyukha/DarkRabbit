@@ -1,1 +1,2 @@
 - [ADD] Incoming events: the sender of the message (App ID) is stored on the event and shown in the list and on the form. It comes from the message properties; when they have none, a handler can declare where to find it in the message body with the new `app_id_path` argument of `dark_rabbit_handler`.
+- [ADD] Outgoing messages: set `dark_rabbit_app_id` in the Odoo configuration file to send the name of this instance as the App ID (sender) of every message, so receivers know who sent it.

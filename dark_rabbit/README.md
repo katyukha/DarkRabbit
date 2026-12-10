@@ -15,6 +15,12 @@ server_wide_modules = base,web,generic_background_service,dark_rabbit
 
 DarkRabbit will be summoned inside ~~pentagram~~container provided by [`generic_background_service`](https://github.com/crnd-inc/generic-background-service) module.
 
+To tell receivers who sent the messages, set the `app_id` property of all outgoing messages (optional, a short name of this instance):
+
+```
+dark_rabbit_app_id = unit-1
+```
+
 ## Schemas
 
 A **schema** is a named, declarative description of the AMQP entities (exchanges, queues, bindings) that an integration requires.
