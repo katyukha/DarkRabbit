@@ -40,7 +40,7 @@ class TestEventCorrelationId(TransactionCase):
         handler.ensure_one()
         return handler
 
-    def _handle_message(self, body, correlation_id=None, handler=None):
+    def _handle_message(self, body, correlation_id=None, handler=None, app_id=None):
         """Feed message to dark rabbit and return event created for it"""
         if not isinstance(body, bytes):
             body = json.dumps(body).encode()
@@ -52,6 +52,7 @@ class TestEventCorrelationId(TransactionCase):
             method=SimpleNamespace(routing_key="test"),
             properties=SimpleNamespace(
                 correlation_id=correlation_id,
+                app_id=app_id,
                 message_id=None,
                 type=None,
                 timestamp=None,
@@ -78,12 +79,26 @@ class TestEventCorrelationId(TransactionCase):
         )
         self.assertEqual(event.correlation_id, "from-props")
 
+    def test_app_id_from_body(self):
+        event = self._handle_message(
+            {"body": "b", "data": {"uuid": "abc-42", "source": "unit-1"}},
+            correlation_id="from-props",
+        )
+        self.assertEqual(event.app_id, "unit-1")
+
+    def test_app_id_from_properties_wins(self):
+        event = self._handle_message(
+            {"body": "b", "data": {"source": "unit-1"}}, app_id="from-props"
+        )
+        self.assertEqual(event.app_id, "from-props")
+
     def test_handler_without_path_ignores_body(self):
         event = self._handle_message(
-            {"body": "b", "data": {"uuid": "abc-42"}},
+            {"body": "b", "data": {"uuid": "abc-42", "source": "unit-1"}},
             handler=self._find_handler("_on_dark_rabbit_event"),
         )
         self.assertFalse(event.correlation_id)
+        self.assertFalse(event.app_id)
 
     def test_unusable_body_keeps_event(self):
         # Event must be stored even when correlation ID cannot be found

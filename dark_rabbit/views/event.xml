@@ -12,6 +12,7 @@
                 <field name="message_id"/>
                 <field name="message_type"/>
                 <field name="correlation_id"/>
+                <field name="app_id"/>
                 <field name="handler_id"/>
                 <field name="state"
                        widget="badge"
@@ -53,6 +54,7 @@
                             <field name="message_type"/>
                             <field name="message_id" widget="CopyClipboardChar"/>
                             <field name="correlation_id" widget="CopyClipboardChar"/>
+                            <field name="app_id"/>
                             <field name="content_type"/>
                             <field name="processed_at"/>
                             <field name="processing_time"/>
