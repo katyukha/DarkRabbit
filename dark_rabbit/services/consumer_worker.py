@@ -90,23 +90,10 @@ class DarkRabbitConsumerWorker(AbstractBackgroundServiceWorker):
         self._got_message = True
 
         # The next message is taken only after this one is stored; the
-        # processor service runs its handler.
-        try:
-            with self.with_env() as env:
-                env["dark.rabbit.event"].store_message(message)
-        except (psycopg2.OperationalError, psycopg2.InterfaceError):
-            # Database unreachable, connection lost or a concurrency error
-            # (psycopg2 counts these as operational errors): the consumer
-            # requeues the message, and it is stored on a later delivery.
-            raise
-        except Exception as exc:
-            # A message that cannot be stored as it is (for example a body
-            # that is not valid UTF-8) would come back on every redelivery and
-            # block the queue. Store it as a failed event instead; if that
-            # fails too, the error reaches the consumer, which requeues it.
-            _logger.error("Cannot store message %s", message, exc_info=True)
-            with self.with_env() as env:
-                env["dark.rabbit.event"].handle_message_failed(message, exc)
+        # processor service runs its handler. If the database fails, the error
+        # reaches the consumer, which requeues the message.
+        with self.with_env() as env:
+            env["dark.rabbit.event"].store_message(message)
 
     def run_service(self):
         self._got_message = False

@@ -10,7 +10,7 @@ from odoo.tools import mute_logger
 from odoo.addons.dark_rabbit.services.consumer_worker import DarkRabbitConsumerWorker
 from odoo.addons.dark_rabbit.tools.dark_consumer import DarkRabbitMessage
 
-CONSUMER_LOGGER = "odoo.addons.dark_rabbit.services.consumer_worker"
+EVENT_LOGGER = "odoo.addons.dark_rabbit.models.event"
 SQL_LOGGER = "odoo.sql_db"
 
 
@@ -69,16 +69,18 @@ class TestUnstorableMessage(TransactionCase):
     def _events(self):
         return self.Event.search([("queue_id", "=", self.queue.id)])
 
-    @mute_logger(CONSUMER_LOGGER)
+    @mute_logger(EVENT_LOGGER)
     def test_invalid_utf8_is_stored_as_failed(self):
         self.worker._on_message(self._message(b'{"name": "caf\xe9"}'))
         event = self._events()
         self.assertEqual(len(event), 1)
         self.assertEqual(event.state, "failed")
+        # Kept for a manual retry
+        self.assertEqual(event.handler_id, self.handler)
         self.assertIn("UnicodeDecodeError", event.error_msg)
         self.assertEqual(event.body, '{"name": "caf\\xe9"}')
 
-    @mute_logger(CONSUMER_LOGGER, SQL_LOGGER)
+    @mute_logger(EVENT_LOGGER, SQL_LOGGER)
     def test_nul_character_is_stored_as_failed(self):
         self.worker._on_message(self._message(b'{"name": "a\x00b"}'))
         event = self._events()
@@ -90,24 +92,25 @@ class TestUnstorableMessage(TransactionCase):
         with (
             patch.object(
                 type(self.Event),
-                "store_message",
-                side_effect=psycopg2.OperationalError("server closed the connection"),
+                "create",
+                # A second call would store a failed event instead of raising
+                side_effect=[
+                    psycopg2.OperationalError("server closed the connection"),
+                    self.Event,
+                ],
             ),
             self.assertRaises(psycopg2.OperationalError),
         ):
             self.worker._on_message(self._message(b'{"name": "ok"}'))
         self.assertFalse(self._events())
 
-    @mute_logger(CONSUMER_LOGGER)
+    @mute_logger(EVENT_LOGGER)
     def test_error_is_raised_when_failed_event_cannot_be_stored(self):
         with (
             patch.object(
-                type(self.Event), "store_message", side_effect=ValueError("store")
-            ),
-            patch.object(
                 type(self.Event),
-                "handle_message_failed",
-                side_effect=ValueError("store failed event"),
+                "create",
+                side_effect=[ValueError("store"), ValueError("store failed event")],
             ),
             self.assertRaisesRegex(ValueError, "store failed event"),
         ):

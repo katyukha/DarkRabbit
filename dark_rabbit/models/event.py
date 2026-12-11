@@ -3,6 +3,8 @@ import logging
 import time
 import traceback
 
+import psycopg2
+
 from odoo import api, fields, models
 from odoo.service.model import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
 from odoo.tools import SQL
@@ -122,12 +124,16 @@ class DarkRabbitEvent(models.Model):
         return res
 
     @api.model
-    def _handle_message__create_event(
-        self, message: DarkRabbitMessage, body: bytes | str | None = None
-    ):
-        """Store the message as an event.
+    def store_message(self, message: DarkRabbitMessage):
+        """Save the message as an event, without running its handler.
 
-        :param body: body to store instead of the message's own
+        The processor service runs the handler later (see ``_process``).
+
+        A message that cannot be stored as it is (for example a body that is
+        not valid UTF-8) would come back on every redelivery and block the
+        queue. It is stored as a failed event instead, with the parts of the
+        body PostgreSQL cannot store as text escaped. Database errors are
+        raised, so that the consumer requeues the message.
         """
         # TODO: Use SQL to ensure connect, queue and handler_id still exists
         # TODO: Avoid duplication, if message_id is available
@@ -140,21 +146,34 @@ class DarkRabbitEvent(models.Model):
                 ._dark_rabbit_get_correlation_id(message.body)
             )
 
-        return self.create(
-            {
-                "connection_id": message.connection_id,
-                "queue_id": message.queue_id,
-                "routing_key": message.method.routing_key,
-                "handler_id": message.handler_id,
-                "state": "pending" if message.handler_id else "unhandled",
-                "body": message.body if body is None else body,
-                "correlation_id": correlation_id,
-                "message_id": message.properties.message_id,
-                "message_type": message.properties.type,
-                "timestamp": message.properties.timestamp,
-                "content_type": message.properties.content_type,
-            }
-        )
+        values = {
+            "connection_id": message.connection_id,
+            "queue_id": message.queue_id,
+            "routing_key": message.method.routing_key,
+            "handler_id": message.handler_id,
+            "state": "pending" if message.handler_id else "unhandled",
+            "body": message.body,
+            "correlation_id": correlation_id,
+            "message_id": message.properties.message_id,
+            "message_type": message.properties.type,
+            "timestamp": message.properties.timestamp,
+            "content_type": message.properties.content_type,
+        }
+        try:
+            with self.env.cr.savepoint():
+                return self.create(values)
+        except (psycopg2.OperationalError, psycopg2.InterfaceError):
+            # Database unreachable, connection lost or a concurrency error
+            # (psycopg2 counts these as operational errors)
+            raise
+        except Exception as exc:
+            _logger.error("Cannot store message %s", message, exc_info=True)
+            values.update(
+                state="failed",
+                body=_storable_body(message.body),
+                error_msg="".join(traceback.format_exception(exc)),
+            )
+            return self.create(values)
 
     @api.model
     def _handle_message__mark_error(self, event, exc: Exception):
@@ -167,23 +186,21 @@ class DarkRabbitEvent(models.Model):
             )
 
     @api.model
-    def store_message(self, message: DarkRabbitMessage):
-        """Save the message as an event, without running its handler.
-
-        The processor service runs the handler later (see ``_process``).
-        """
-        return self._handle_message__create_event(message)
-
-    @api.model
     def _lock_pending(self, limit: int):
         """Lock and return up to ``limit`` pending events, oldest first.
 
-        Events locked by another transaction are skipped. The lock lasts until
-        the end of the transaction.
+        Events are handled in the order they were stored, so one transaction
+        at a time may hold pending events: if another one holds them (another
+        processor), this raises LockNotAvailable instead of taking later
+        events, or SerializationFailure if it has just handled them. The lock
+        lasts until the end of the transaction.
         """
         # The query below must see states written through the ORM earlier in
         # this transaction
         self.flush_model(["state"])
+        # NO KEY: the lock an update of non-key columns takes, which is all the
+        # processor does. FOR UPDATE would also keep other transactions from
+        # inserting rows that reference these events.
         self.env.cr.execute(
             SQL(
                 """
@@ -191,7 +208,7 @@ class DarkRabbitEvent(models.Model):
                  WHERE state = 'pending'
                  ORDER BY id
                  LIMIT %s
-                   FOR UPDATE SKIP LOCKED
+                   FOR NO KEY UPDATE NOWAIT
                 """,
                 limit,
             )
@@ -225,19 +242,6 @@ class DarkRabbitEvent(models.Model):
             processing_time=time.monotonic() - started,
         )
         self.write(values)
-
-    @api.model
-    def handle_message_failed(self, message: DarkRabbitMessage, exc: Exception):
-        """Save the message as a failed event, without running its handler.
-
-        Used when the message could not be stored as it is. The parts of the
-        body PostgreSQL cannot store as text are escaped.
-        """
-        event = self._handle_message__create_event(
-            message, body=_storable_body(message.body)
-        )
-        self._handle_message__mark_error(event, exc)
-        return event
 
     def action_retry_handle(self):
         """Run event handler one more time for events that has handler defined.

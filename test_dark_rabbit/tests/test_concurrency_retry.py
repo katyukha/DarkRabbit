@@ -83,13 +83,3 @@ class TestHandleMessageConcurrency(TransactionCase):
             event = self._handle()
         self.assertEqual(event.state, "failed")
         self.assertIn("boom", event.error_msg)
-
-    def test_failed_message_is_saved_without_handling(self):
-        with self._patch_handler(AssertionError("handler must not be called")):
-            event = self.Event.handle_message_failed(
-                self._message("lost"), errors.SerializationFailure("conflict")
-            )
-        self.assertEqual(event.state, "failed")
-        self.assertIn("SerializationFailure", event.error_msg)
-        self.assertEqual(event.handler_id, self.handler)
-        self.assertEqual(event.read_as_json(), {"body": "lost"})

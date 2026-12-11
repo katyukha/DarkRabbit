@@ -10,11 +10,12 @@ def migrate(cr, version):
     # this large table. A constant default is stored in the catalog instead, so
     # existing events read 'done' at once. The default is dropped afterwards,
     # so new events get their state only from the ORM.
+    #
+    # Events without a handler are not marked 'unhandled': deleting a handler
+    # also clears it on the events it handled, so they cannot be told apart.
     cr.execute("""
         ALTER TABLE dark_rabbit_event
             ADD COLUMN state varchar NOT NULL DEFAULT 'done';
         ALTER TABLE dark_rabbit_event ALTER COLUMN state DROP DEFAULT;
         UPDATE dark_rabbit_event SET state = 'failed' WHERE error;
-        UPDATE dark_rabbit_event SET state = 'unhandled'
-         WHERE handler_id IS NULL AND state = 'done';
     """)
