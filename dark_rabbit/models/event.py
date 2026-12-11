@@ -4,6 +4,7 @@ import time
 import traceback
 
 import psycopg2
+from psycopg2 import errors
 
 from odoo import api, fields, models
 from odoo.service.model import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
@@ -190,30 +191,40 @@ class DarkRabbitEvent(models.Model):
         """Lock and return up to ``limit`` pending events, oldest first.
 
         Events are handled in the order they were stored, so one transaction
-        at a time may hold pending events: if another one holds them (another
-        processor), this raises LockNotAvailable instead of taking later
-        events, or SerializationFailure if it has just handled them. The lock
-        lasts until the end of the transaction.
+        at a time may hold pending events: while another one holds them
+        (another processor), or if it has just handled them, this returns no
+        events instead of taking later ones. The lock lasts until the end of
+        the transaction.
         """
         # The query below must see states written through the ORM earlier in
         # this transaction
         self.flush_model(["state"])
-        # NO KEY: the lock an update of non-key columns takes, which is all the
-        # processor does. FOR UPDATE would also keep other transactions from
-        # inserting rows that reference these events.
-        self.env.cr.execute(
-            SQL(
-                """
-                SELECT id FROM dark_rabbit_event
-                 WHERE state = 'pending'
-                 ORDER BY id
-                 LIMIT %s
-                   FOR NO KEY UPDATE NOWAIT
-                """,
-                limit,
-            )
-        )
-        return self.browse([row[0] for row in self.env.cr.fetchall()])
+        try:
+            # The savepoint keeps the transaction usable after these errors,
+            # which are expected, and so not logged, while another processor
+            # works
+            with self.env.cr.savepoint(flush=False):
+                # NO KEY: the lock an update of non-key columns takes, which is
+                # all the processor does. FOR UPDATE would also keep other
+                # transactions from inserting rows that reference these events.
+                self.env.cr.execute(
+                    SQL(
+                        """
+                        SELECT id FROM dark_rabbit_event
+                         WHERE state = 'pending'
+                         ORDER BY id
+                         LIMIT %s
+                           FOR NO KEY UPDATE NOWAIT
+                        """,
+                        limit,
+                    ),
+                    log_exceptions=False,
+                )
+                # Before the savepoint is released on this cursor
+                ids = [row[0] for row in self.env.cr.fetchall()]
+        except (errors.LockNotAvailable, errors.SerializationFailure):
+            return self.browse()
+        return self.browse(ids)
 
     def _process(self):
         """Run the handler of this event and save the outcome on it.

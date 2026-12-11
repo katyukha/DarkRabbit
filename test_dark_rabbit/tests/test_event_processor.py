@@ -7,7 +7,7 @@ from unittest.mock import Mock, patch
 from psycopg2 import errors
 
 from odoo.tests.common import TransactionCase
-from odoo.tools import mute_logger
+from odoo.tools import SQL, mute_logger
 
 from odoo.addons.dark_rabbit.models import event as event_module
 from odoo.addons.dark_rabbit.services import processor_worker
@@ -216,6 +216,34 @@ class TestEventProcessor(TransactionCase):
         summaries = [line for line in logs.output if "Events processed" in line]
         self.assertEqual(len(summaries), 1)
         self.assertIn("Events processed: 3 (1 failed)", summaries[0])
+
+    def _held_elsewhere(self, error: str):
+        """Make the lock query fail as it does while another processor holds
+        the pending events. ``error`` is a PostgreSQL condition name: the error
+        comes from the database, so it aborts the transaction as the real one
+        does."""
+        execute = self.env.cr.execute
+
+        def execute_held(query, *args, **kwargs):
+            if isinstance(query, SQL) and "NOWAIT" in query.code:
+                query = f"DO $$ BEGIN RAISE {error}; END $$"
+            return execute(query, *args, **kwargs)
+
+        return patch.object(self.env.cr, "execute", execute_held)
+
+    def test_cycle_is_skipped_while_another_processor_holds_events(self):
+        event = self._store("a")
+        for error in ("lock_not_available", "serialization_failure"):
+            with self.subTest(error=error):
+                with (
+                    self._held_elsewhere(error),
+                    self.assertNoLogs(level=logging.ERROR),
+                ):
+                    self.worker.run_service()
+                self.assertEqual(self.worker.get_sleep_timeout(), POLLING_INTERVAL)
+        # The transaction is still usable: the next cycle takes the event
+        self.worker.run_service()
+        self.assertEqual(event.state, "done")
 
     def test_failed_cycle_pauses(self):
         self.worker._sleep_timeout = 0

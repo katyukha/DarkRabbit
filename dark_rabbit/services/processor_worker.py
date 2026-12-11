@@ -76,7 +76,9 @@ class DarkRabbitProcessorWorker(AbstractBackgroundServiceWorker):
     """Runs handlers of stored incoming events for a single database.
 
     Each cycle locks a batch of pending events, runs their handlers one by one,
-    each in its own savepoint, and commits them together.
+    each in its own savepoint, and commits them together. While another
+    processor holds the pending events, a cycle finds none and pauses as an
+    idle one does.
     """
 
     def __init__(self, *args, **kwargs):
