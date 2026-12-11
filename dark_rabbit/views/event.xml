@@ -13,7 +13,14 @@
                 <field name="message_type"/>
                 <field name="correlation_id"/>
                 <field name="handler_id"/>
-                <field name="error"/>
+                <field name="state"
+                       widget="badge"
+                       decoration-info="state == 'pending'"
+                       decoration-success="state == 'done'"
+                       decoration-danger="state == 'failed'"
+                       decoration-warning="state == 'unhandled'"/>
+                <field name="processed_at" optional="hide"/>
+                <field name="processing_time" optional="hide"/>
             </list>
         </field>
     </record>
@@ -28,7 +35,8 @@
                             string="Retry handle"
                             class="oe_highlight"
                             icon="fa-refresh"
-                            invisible="not error"/>
+                            invisible="state != 'failed'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="pending,done"/>
                 </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box" />
@@ -46,13 +54,14 @@
                             <field name="message_id" widget="CopyClipboardChar"/>
                             <field name="correlation_id" widget="CopyClipboardChar"/>
                             <field name="content_type"/>
+                            <field name="processed_at"/>
+                            <field name="processing_time"/>
                         </group>
                         <group colspan="2" string="Body">
                             <field name="body" nolabel="1" colspan="2" invisible="body_json_pretty"/>
                             <field name="body_json_pretty" nolabel="1" colspan="2" invisible="not body_json_pretty" widget="code" options="{'mode': 'javascript'}"/>
                         </group>
-                        <group colspan="2" string="Error info" invisible="not error">
-                            <field name="error"/>
+                        <group colspan="2" string="Error info" invisible="state != 'failed'">
                             <field name="error_msg" nolabel="1" colspan="2"/>
                         </group>
                     </group>
@@ -73,12 +82,15 @@
                 <field name="queue_id"/>
                 <field name="handler_id"/>
 
-                <filter name="filter_with_error"
-                        string="Error"
-                        domain="[('error', '=', True)]"/>
-                <filter name="filter_without_error"
-                        string="No error"
-                        domain="[('error', '=', False)]"/>
+                <filter name="filter_pending"
+                        string="Pending"
+                        domain="[('state', '=', 'pending')]"/>
+                <filter name="filter_failed"
+                        string="Failed"
+                        domain="[('state', '=', 'failed')]"/>
+                <filter name="filter_unhandled"
+                        string="Unhandled"
+                        domain="[('state', '=', 'unhandled')]"/>
                 <separator/>
                 <filter name="filter_with_handler"
                         string="With handler"
@@ -110,9 +122,9 @@
                         context="{'group_by':'handler_id'}"
                     />
                     <filter
-                        string="Error"
-                        name="group_by_error"
-                        context="{'group_by':'error'}"
+                        string="State"
+                        name="group_by_state"
+                        context="{'group_by':'state'}"
                     />
                 </group>
 

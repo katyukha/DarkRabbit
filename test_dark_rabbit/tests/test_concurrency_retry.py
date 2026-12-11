@@ -7,86 +7,9 @@ from psycopg2 import errors
 from odoo.tests.common import TransactionCase
 from odoo.tools import mute_logger
 
-from odoo.addons.dark_rabbit.tools.concurrency import (
-    MAX_TRIES,
-    RETRY_DELAY,
-    call_with_concurrency_retry,
-)
 from odoo.addons.dark_rabbit.tools.dark_consumer import DarkRabbitMessage
 
-CONCURRENCY_LOGGER = "odoo.addons.dark_rabbit.tools.concurrency"
 EVENT_LOGGER = "odoo.addons.dark_rabbit.models.event"
-
-
-class TestCallWithConcurrencyRetry(TransactionCase):
-    """Retry loop alone: no transactions, sleep is recorded instead."""
-
-    def setUp(self):
-        super().setUp()
-        self.sleeps = []
-        self.failures = []
-
-    def _call(self, func):
-        return call_with_concurrency_retry(
-            func,
-            on_failure=lambda exc: self.failures.append(exc) or "failed",
-            sleep=self.sleeps.append,
-        )
-
-    def _failing(self, errors_to_raise, result="done"):
-        errors_to_raise = list(errors_to_raise)
-        calls = []
-
-        def func():
-            calls.append(1)
-            if errors_to_raise:
-                raise errors_to_raise.pop(0)
-            return result
-
-        return func, calls
-
-    def test_success_at_first_try(self):
-        func, calls = self._failing([])
-        self.assertEqual(self._call(func), "done")
-        self.assertEqual(len(calls), 1)
-        self.assertEqual(self.sleeps, [])
-        self.assertEqual(self.failures, [])
-
-    def test_success_after_concurrency_errors(self):
-        func, calls = self._failing(
-            [
-                errors.SerializationFailure(),
-                errors.DeadlockDetected(),
-                errors.LockNotAvailable(),
-            ]
-        )
-        self.assertEqual(self._call(func), "done")
-        self.assertEqual(len(calls), 4)
-        self.assertEqual(len(self.sleeps), 3)
-        for wait in self.sleeps:
-            self.assertGreaterEqual(wait, RETRY_DELAY[0])
-            self.assertLessEqual(wait, RETRY_DELAY[1])
-        self.assertEqual(self.failures, [])
-
-    @mute_logger(CONCURRENCY_LOGGER)
-    def test_give_up_after_max_tries(self):
-        last_error = errors.SerializationFailure()
-        func, calls = self._failing(
-            [errors.SerializationFailure()] * (MAX_TRIES - 1) + [last_error]
-        )
-        self.assertEqual(self._call(func), "failed")
-        self.assertEqual(len(calls), MAX_TRIES)
-        # No pause after the last try
-        self.assertEqual(len(self.sleeps), MAX_TRIES - 1)
-        self.assertEqual(self.failures, [last_error])
-
-    def test_other_errors_are_not_retried(self):
-        func, calls = self._failing([ValueError("boom")])
-        with self.assertRaises(ValueError):
-            self._call(func)
-        self.assertEqual(len(calls), 1)
-        self.assertEqual(self.sleeps, [])
-        self.assertEqual(self.failures, [])
 
 
 class TestHandleMessageConcurrency(TransactionCase):
@@ -130,9 +53,15 @@ class TestHandleMessageConcurrency(TransactionCase):
             type(self.Handler), "_on_dark_rabbit_event", side_effect=side_effect
         )
 
+    def _handle(self, body="hello"):
+        """Store the message and run its handler, as the processor does"""
+        event = self.Event.store_message(self._message(body))
+        event._process()
+        return event
+
     def test_handled_message(self):
-        event = self.Event.handle_message(self._message("hello"))
-        self.assertFalse(event.error)
+        event = self._handle("hello")
+        self.assertEqual(event.state, "done")
         self.assertTrue(self.Handler.search([("body", "=", "hello")]))
 
     def test_concurrency_error_is_raised_for_retry(self):
@@ -146,21 +75,11 @@ class TestHandleMessageConcurrency(TransactionCase):
                     self._patch_handler(error()),
                     self.assertRaises(error),
                 ):
-                    self.Event.handle_message(self._message())
+                    self._handle()
 
     @mute_logger(EVENT_LOGGER)
     def test_other_error_is_saved_on_event(self):
         with self._patch_handler(ValueError("boom")):
-            event = self.Event.handle_message(self._message())
-        self.assertTrue(event.error)
+            event = self._handle()
+        self.assertEqual(event.state, "failed")
         self.assertIn("boom", event.error_msg)
-
-    def test_failed_message_is_saved_without_handling(self):
-        with self._patch_handler(AssertionError("handler must not be called")):
-            event = self.Event.handle_message_failed(
-                self._message("lost"), errors.SerializationFailure("conflict")
-            )
-        self.assertTrue(event.error)
-        self.assertIn("SerializationFailure", event.error_msg)
-        self.assertEqual(event.handler_id, self.handler)
-        self.assertEqual(event.read_as_json(), {"body": "lost"})

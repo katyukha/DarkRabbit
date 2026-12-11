@@ -59,7 +59,7 @@ class TestEventCorrelationId(TransactionCase):
             ),
         )
         events_before = self.env["dark.rabbit.event"].search([])
-        self.env["dark.rabbit.event"].handle_message(message)
+        self.env["dark.rabbit.event"].store_message(message)
         event = self.env["dark.rabbit.event"].search([]) - events_before
         event.ensure_one()
         return event
@@ -67,7 +67,6 @@ class TestEventCorrelationId(TransactionCase):
     def test_correlation_id_from_body(self):
         event = self._handle_message({"body": "b", "data": {"uuid": "abc-42"}})
         self.assertEqual(event.correlation_id, "abc-42")
-        self.assertFalse(event.error)
 
     def test_correlation_id_from_body_integer(self):
         event = self._handle_message({"body": "b", "data": {"uuid": 42}})
@@ -85,7 +84,6 @@ class TestEventCorrelationId(TransactionCase):
             handler=self._find_handler("_on_dark_rabbit_event"),
         )
         self.assertFalse(event.correlation_id)
-        self.assertFalse(event.error)
 
     def test_unusable_body_keeps_event(self):
         # Event must be stored even when correlation ID cannot be found
@@ -101,4 +99,3 @@ class TestEventCorrelationId(TransactionCase):
             with self.subTest(body=body):
                 event = self._handle_message(body)
                 self.assertFalse(event.correlation_id)
-                self.assertFalse(event.error)

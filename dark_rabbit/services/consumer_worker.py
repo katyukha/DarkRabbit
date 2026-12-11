@@ -5,7 +5,6 @@ import psycopg2
 
 from odoo.addons.generic_background_service import AbstractBackgroundServiceWorker
 
-from ..tools.concurrency import call_with_concurrency_retry
 from ..tools.dark_connection_pool import DarkConnectionPool
 from ..tools.dark_consumer import DarkRabbitConsumer, DarkRabbitMessage
 
@@ -90,17 +89,11 @@ class DarkRabbitConsumerWorker(AbstractBackgroundServiceWorker):
     def _on_message(self, message: DarkRabbitMessage):
         self._got_message = True
 
-        # Each try runs in its own transaction (see call_with_concurrency_retry).
-        # The next message is taken only after this one is done.
-        def handle():
-            with self.with_env() as env:
-                env["dark.rabbit.event"].handle_message(message)
-
-        def save_failed(exc: Exception):
-            with self.with_env() as env:
-                env["dark.rabbit.event"].handle_message_failed(message, exc)
-
-        call_with_concurrency_retry(handle, save_failed)
+        # The next message is taken only after this one is stored; the
+        # processor service runs its handler. If the database fails, the error
+        # reaches the consumer, which requeues the message.
+        with self.with_env() as env:
+            env["dark.rabbit.event"].store_message(message)
 
     def run_service(self):
         self._got_message = False
