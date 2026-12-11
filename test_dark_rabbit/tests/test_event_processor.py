@@ -1,5 +1,6 @@
 import contextlib
 import json
+import logging
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -194,6 +195,27 @@ class TestEventProcessor(TransactionCase):
 
         self.worker.run_service()
         self.assertEqual(events.mapped("state"), ["done", "failed", "done"])
+
+    @mute_logger(EVENT_LOGGER)
+    def test_summary_is_logged_after_interval(self):
+        self.errors["b"] = [ValueError("bad b")]
+        self.errors["c"] = [errors.SerializationFailure()]
+        self._store("a", "b", "c")
+
+        with self.assertLogs(WORKER_LOGGER, logging.INFO) as logs:
+            # "a" is done, "b" failed, "c" waits for a retry
+            self.worker.run_service()
+            # "c" is done
+            self.worker.run_service()
+            with patch.object(processor_worker, "STATS_INTERVAL", 0):
+                # Nothing is left and the interval has passed
+                self.worker.run_service()
+                # Nothing was processed since the summary
+                self.worker.run_service()
+
+        summaries = [line for line in logs.output if "Events processed" in line]
+        self.assertEqual(len(summaries), 1)
+        self.assertIn("Events processed: 3 (1 failed)", summaries[0])
 
     def test_failed_cycle_pauses(self):
         self.worker._sleep_timeout = 0

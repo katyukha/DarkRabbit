@@ -1,6 +1,7 @@
 import logging
 import random
 import time
+from dataclasses import dataclass
 
 from odoo.service.model import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
 
@@ -26,6 +27,50 @@ MAX_TRIES = 5
 # two conflicting processes do not retry at the same moment.
 RETRY_DELAY = (0.1, 1.0)
 
+# The summary of processed events is logged at most this often (seconds), and
+# only when events were processed
+STATS_INTERVAL = 60
+
+
+@dataclass
+class ProcessingStats:
+    """Totals of processed events, for the summary in the log"""
+
+    events: int = 0
+    failed: int = 0
+    # Seconds spent in batches, commits included, and the part of it in handlers
+    busy: float = 0.0
+    handlers: float = 0.0
+    slowest_id: int | None = None
+    slowest: float = 0.0
+    # Longest an event waited from being stored until its batch started (seconds)
+    max_wait: float = 0.0
+
+    @classmethod
+    def of_events(cls, events) -> "ProcessingStats":
+        """Stats of the processed ``events`` of one batch, without ``busy``"""
+        slowest = max(events, key=lambda event: event.processing_time)
+        # cr.now() is the start of the batch's transaction, on the database
+        # clock that create_date was set with
+        waited = events.env.cr.now() - min(events.mapped("create_date"))
+        return cls(
+            events=len(events),
+            failed=len(events.filtered(lambda event: event.state == "failed")),
+            handlers=sum(events.mapped("processing_time")),
+            slowest_id=slowest.id,
+            slowest=slowest.processing_time,
+            max_wait=waited.total_seconds(),
+        )
+
+    def add(self, other: "ProcessingStats"):
+        self.events += other.events
+        self.failed += other.failed
+        self.busy += other.busy
+        self.handlers += other.handlers
+        if other.slowest > self.slowest:
+            self.slowest_id, self.slowest = other.slowest_id, other.slowest
+        self.max_wait = max(self.max_wait, other.max_wait)
+
 
 class DarkRabbitProcessorWorker(AbstractBackgroundServiceWorker):
     """Runs handlers of stored incoming events for a single database.
@@ -39,6 +84,10 @@ class DarkRabbitProcessorWorker(AbstractBackgroundServiceWorker):
         self._sleep_timeout: float = POLLING_INTERVAL
         # {event_id: concurrency errors so far} for events waiting for a retry
         self._concurrency_tries: dict[int, int] = {}
+        # Events processed since the last summary, and when the first of their
+        # batches started (time.monotonic())
+        self._stats: ProcessingStats | None = None
+        self._stats_started: float = 0.0
 
     def get_sleep_timeout(self):
         return self._sleep_timeout
@@ -46,17 +95,57 @@ class DarkRabbitProcessorWorker(AbstractBackgroundServiceWorker):
     def run_service(self):
         # A cycle that raises, at any point up to the commit, keeps this pause
         self._sleep_timeout = POLLING_INTERVAL
+        started = time.monotonic()
         with self.with_env() as env:
-            sleep_timeout = self._process_batch(env)
+            events = env["dark.rabbit.event"]._lock_pending(BATCH_SIZE)
+            sleep_timeout = self._process_batch(events)
+            # Read before the commit, which clears the cache
+            processed = events.filtered(lambda event: event.state != "pending")
+            batch = ProcessingStats.of_events(processed) if processed else None
         self._sleep_timeout = sleep_timeout
+        if batch:
+            # Counted once committed, with the time the commit took
+            batch.busy = time.monotonic() - started
+        self._update_stats(batch, started)
 
-    def _process_batch(self, env) -> float:
-        """Run the handlers of one batch of pending events.
+    def _update_stats(self, batch: ProcessingStats | None, started: float):
+        """Add a committed batch to the stats, and log them every STATS_INTERVAL.
+
+        Called on every cycle, idle ones included, so the end of a burst is
+        logged at most STATS_INTERVAL after its first batch.
+        """
+        if batch:
+            if self._stats is None:
+                self._stats, self._stats_started = batch, started
+            else:
+                self._stats.add(batch)
+        if self._stats is None:
+            return
+        elapsed = time.monotonic() - self._stats_started
+        if elapsed < STATS_INTERVAL:
+            return
+        stats, self._stats = self._stats, None
+        _logger.info(
+            "Events processed: %s (%s failed) in %.0fs, busy %.1fs "
+            "(handlers %.1fs): %.1f events/s. Slowest: event %s, %.2fs. "
+            "Longest wait: %.1fs",
+            stats.events,
+            stats.failed,
+            elapsed,
+            stats.busy,
+            stats.handlers,
+            stats.events / stats.busy,
+            stats.slowest_id,
+            stats.slowest,
+            stats.max_wait,
+        )
+
+    def _process_batch(self, events) -> float:
+        """Run the handlers of a batch of locked pending events.
 
         :return: seconds to pause before the next batch
         """
         started = time.monotonic()
-        events = env["dark.rabbit.event"]._lock_pending(BATCH_SIZE)
         for event in events:
             try:
                 event._process()
