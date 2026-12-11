@@ -93,7 +93,7 @@ class DarkRabbitEvent(models.Model):
     )
     processed_at = fields.Datetime(readonly=True, help="When the handler finished")
     processing_time = fields.Float(
-        digits=(16, 3), readonly=True, help="Seconds the handler took"
+        digits=(16, 6), readonly=True, help="Seconds the handler took"
     )
 
     @api.depends("body")

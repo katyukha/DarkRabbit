@@ -127,7 +127,7 @@ class DarkRabbitProcessorWorker(AbstractBackgroundServiceWorker):
         stats, self._stats = self._stats, None
         _logger.info(
             "Events processed: %s (%s failed) in %.0fs, busy %.1fs "
-            "(handlers %.1fs): %.1f events/s. Slowest: event %s, %.2fs. "
+            "(handlers %.1fs): %.1f events/s. Slowest: event %s, %.3fs. "
             "Longest wait: %.1fs",
             stats.events,
             stats.failed,
