@@ -50,10 +50,10 @@ class DarkRabbitEvent(models.Model):
         "If message properties do not provide one, "
         "then handler may find it in the body of the message.",
     )
-    # Not indexed: building an index on this large table blocks it for long
     app_id = fields.Char(
         string="App ID",
         readonly=True,
+        index="btree_not_null",
         help="App ID (the sender) from message properties. "
         "If message properties do not provide one, "
         "then handler may find it in the body of the message.",
