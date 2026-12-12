@@ -7,8 +7,6 @@ from typing import cast
 
 import psycopg2
 
-from odoo.tools import config
-
 from odoo.addons.generic_background_service import AbstractBackgroundServiceWorker
 
 from ..tools.dark_connection_pool import DarkConnectionPool
@@ -124,7 +122,7 @@ class DarkRabbitSenderWorker(AbstractBackgroundServiceWorker):
                 timestamp=timestamp,
                 message_type=event.message_type,
                 content_type=event.content_type,
-                app_id=config.get("dark_rabbit_app_id"),
+                app_id=event.app_id,
             )
         except Exception as exc:
             event.write(

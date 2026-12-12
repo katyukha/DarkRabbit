@@ -15,11 +15,17 @@ server_wide_modules = base,web,generic_background_service,dark_rabbit
 
 DarkRabbit will be summoned inside ~~pentagram~~container provided by [`generic_background_service`](https://github.com/crnd-inc/generic-background-service) module.
 
-To tell receivers who sent the messages, set the `app_id` property of all outgoing messages (optional, a short name of this instance):
+## App ID
 
+The App ID (the `app_id` message property) tells receivers who sent a message. For outgoing messages, set it in the **App ID** field of the connection, or pass it when sending; a value passed when sending takes precedence:
+
+```python
+self.env["base"].shout_into_darkness("my.event", data, app_id="unit-1")
 ```
-dark_rabbit_app_id = unit-1
-```
+
+Incoming events store the App ID of their message. When the message has none, a handler can declare where to find it in the body: `@dark_rabbit_handler("My handler", app_id_path="source")`.
+
+RabbitMQ does not check the App ID, so it must not be used for access control.
 
 ## Schemas
 

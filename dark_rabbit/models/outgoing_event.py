@@ -56,6 +56,11 @@ class DarkRabbitOutgoingEvent(models.Model):
         string="Correlation ID",
         help="Correlation ID for message properties.",
     )
+    app_id = fields.Char(
+        string="App ID",
+        readonly=True,
+        help="App ID (the sender) for message properties.",
+    )
     timestamp = BigInt(
         index=True, readonly=True, help="Timestamp for message properties"
     )
@@ -110,6 +115,7 @@ class DarkRabbitOutgoingEvent(models.Model):
         correlation_id=None,
         jsonify=True,
         tags: list[str] | str | None = None,
+        app_id: str | None = None,
     ):
         if tags and isinstance(tags, str):
             tags = [tags]
@@ -147,5 +153,6 @@ class DarkRabbitOutgoingEvent(models.Model):
                     connection_id=route.connection_id.id,
                     exchange=route.exchange,
                     routing_key=route.routing_key,
+                    app_id=app_id or route.connection_id.app_id,
                 )
             )

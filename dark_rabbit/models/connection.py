@@ -60,6 +60,11 @@ class DarkRabbitConnection(models.Model):
         readonly=True,
     )
     throttling_threshold = fields.Integer(string="Throttling threshold (msg/sec)")
+    app_id = fields.Char(
+        string="App ID",
+        help="Sent as the App ID (the sender) of outgoing messages on this "
+        "connection, unless the code sending a message provides its own.",
+    )
 
     active = fields.Boolean(default=True, index=True)
 

@@ -80,6 +80,7 @@
                 <field name="routing_key"/>
                 <field name="message_id" operator="="/>
                 <field name="correlation_id" operator="="/>
+                <field name="app_id"/>
                 <field name="connection_id"/>
                 <field name="queue_id"/>
                 <field name="handler_id"/>

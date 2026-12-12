@@ -137,3 +137,18 @@ class TestFlightEventProcessor(TransactionCase):
                 },
             ],
         )
+
+    def _shout_app_ids(self, **kwargs):
+        """Send an event with a single route and return its App IDs"""
+        event_type = self.env.ref("test_dark_rabbit.outgoing_event_type_created")
+        with RecordCapturer(self.env["dark.rabbit.outgoing.event"], []) as c:
+            self.env["base"].shout_into_darkness(event_type.code, "Test", **kwargs)
+        return c.records.mapped("app_id")
+
+    def test_app_id_of_connection_by_default(self):
+        self.local_conn.app_id = "unit-1"
+        self.assertEqual(self._shout_app_ids(), ["unit-1"])
+
+    def test_app_id_passed_when_sending_wins(self):
+        self.local_conn.app_id = "unit-1"
+        self.assertEqual(self._shout_app_ids(app_id="tau-client"), ["tau-client"])
