@@ -17,6 +17,10 @@ class TestDarkRabbitHandler(models.Model):
             }
         )
 
-    @dark_rabbit_handler("Test Handler (correlated)", correlation_id_path="data.uuid")
+    @dark_rabbit_handler(
+        "Test Handler (correlated)",
+        correlation_id_path="data.uuid",
+        app_id_path="data.source",
+    )
     def _on_dark_rabbit_event_correlated(self, event):
         self.create({"body": event.body})

@@ -37,6 +37,7 @@ class TestHandleMessageConcurrency(TransactionCase):
             method=SimpleNamespace(routing_key="retry.test", delivery_tag=1),
             properties=SimpleNamespace(
                 correlation_id=None,
+                app_id=None,
                 message_id="retry-test-message",
                 type=None,
                 timestamp=None,

@@ -15,7 +15,8 @@ class Base(models.AbstractModel):
         *,
         correlation_id=None,
         jsonify=True,
-        tags: list[str] | str | None = None
+        tags: list[str] | str | None = None,
+        app_id: str | None = None,
     ):
         """Shout the message into the darkness and Dark Rabbit will come
             to deliver your message to the destination.
@@ -26,6 +27,8 @@ class Base(models.AbstractModel):
             Default: True.
         :param list[str]|str tags: tag or list of tags,
             that could be used to route this message to correct exchange.
+        :param str app_id: App ID (the sender) to send instead of the one
+            set on the connection.
         """
         self.sudo().env["dark.rabbit.outgoing.event"].add(
             code,
@@ -33,4 +36,5 @@ class Base(models.AbstractModel):
             correlation_id=correlation_id,
             jsonify=jsonify,
             tags=tags,
+            app_id=app_id,
         )

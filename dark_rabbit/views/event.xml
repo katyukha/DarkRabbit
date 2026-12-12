@@ -12,6 +12,7 @@
                 <field name="message_id"/>
                 <field name="message_type"/>
                 <field name="correlation_id"/>
+                <field name="app_id"/>
                 <field name="handler_id"/>
                 <field name="state"
                        widget="badge"
@@ -53,6 +54,7 @@
                             <field name="message_type"/>
                             <field name="message_id" widget="CopyClipboardChar"/>
                             <field name="correlation_id" widget="CopyClipboardChar"/>
+                            <field name="app_id"/>
                             <field name="content_type"/>
                             <field name="processed_at"/>
                             <field name="processing_time"/>
@@ -78,6 +80,7 @@
                 <field name="routing_key"/>
                 <field name="message_id" operator="="/>
                 <field name="correlation_id" operator="="/>
+                <field name="app_id" operator="="/>
                 <field name="connection_id"/>
                 <field name="queue_id"/>
                 <field name="handler_id"/>
@@ -130,8 +133,8 @@
 
                 <searchpanel view_types="list,pivot,graph">
                     <field name="connection_id" string="Connection" select="multi" expand="1"/>
-                    <field name="queue_id" string="Queue" select="multi"/>
-                    <field name="handler_id" string="Handler" select="multi"/>
+                    <field name="queue_id" string="Queue" select="multi" expand="1"/>
+                    <field name="handler_id" string="Handler" select="multi" expand="1"/>
                 </searchpanel>
             </search>
         </field>

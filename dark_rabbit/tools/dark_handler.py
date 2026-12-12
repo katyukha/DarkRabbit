@@ -4,15 +4,22 @@ from collections.abc import Callable, Iterator
 from typing import NamedTuple
 
 
-def dark_rabbit_handler(name: str, correlation_id_path: str | None = None) -> Callable:
+def dark_rabbit_handler(
+    name: str,
+    correlation_id_path: str | None = None,
+    app_id_path: str | None = None,
+) -> Callable:
     """Mark specified method ad capable of handling dark rabbit events
 
+    Paths are dot-separated (for example ``payload.id``) and expect the body
+    to be a JSON object; for any other body the event is stored without the
+    value. They are used only when message properties do not provide one.
+
     :param str name: human-readable name of the handler
-    :param str correlation_id_path: dot-separated path (for example
-        ``payload.id``) to the value in the message body, that have to be
-        used as correlation ID of the event when message properties do not
-        provide one. Expects the body to be a JSON object; for any other
-        body the event is stored without correlation ID.
+    :param str correlation_id_path: path to the value in the message body,
+        that have to be used as correlation ID of the event.
+    :param str app_id_path: path to the value in the message body, that
+        have to be used as app ID (the sender) of the event.
     """
 
     def wrapper(fn: Callable) -> Callable:
@@ -22,18 +29,19 @@ def dark_rabbit_handler(name: str, correlation_id_path: str | None = None) -> Ca
         fn.__dark_rabbit_correlation_id_path__ = (  # type: ignore[attr-defined]
             correlation_id_path
         )
+        fn.__dark_rabbit_app_id_path__ = app_id_path  # type: ignore[attr-defined]
         return fn
 
     return wrapper
 
 
-def extract_correlation_id(body: str | bytes, path: str) -> str | None:
-    """Find correlation ID in JSON body of the message by dot-separated path.
+def extract_body_value(body: str | bytes, path: str) -> str | None:
+    """Find value in JSON body of the message by dot-separated path.
 
     Runs before the event is stored, so it never raises: body that is not
-    JSON, missing key or non-scalar value just mean there is no correlation ID.
+    JSON, missing key or non-scalar value just mean there is no value.
 
-    :return str|None: correlation ID or None if it cannot be found
+    :return str|None: value as string or None if it cannot be found
     """
     try:
         value = json.loads(body)

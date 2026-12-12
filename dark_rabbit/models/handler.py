@@ -1,6 +1,6 @@
 from odoo import api, fields, models
 
-from ..tools.dark_handler import extract_correlation_id
+from ..tools.dark_handler import extract_body_value
 
 
 class DarkRabbitHandler(models.Model):
@@ -65,17 +65,25 @@ class DarkRabbitHandler(models.Model):
         method = getattr(model, self.method_name)
         return method(event)
 
-    def _dark_rabbit_get_correlation_id(self, body):
-        """Find correlation ID in message body, if handler method declares
-        where to look for it.
+    def _dark_rabbit_get_body_value(self, body, path_attr):
+        """Find value in message body by the path that handler method keeps
+        in its ``path_attr`` attribute (see ``dark_rabbit_handler``).
 
         Runs before the event is stored, so it must not raise.
 
-        :return str|None: correlation ID or None if there is no one
+        :return str|None: value or None if there is no one
         """
         model_cls = self.env.registry.get(self.model_id.model)
         method = getattr(model_cls, self.method_name or "", None)
-        path = getattr(method, "__dark_rabbit_correlation_id_path__", None)
+        path = getattr(method, path_attr, None)
         if not path:
             return None
-        return extract_correlation_id(body, path)
+        return extract_body_value(body, path)
+
+    def _dark_rabbit_get_correlation_id(self, body):
+        return self._dark_rabbit_get_body_value(
+            body, "__dark_rabbit_correlation_id_path__"
+        )
+
+    def _dark_rabbit_get_app_id(self, body):
+        return self._dark_rabbit_get_body_value(body, "__dark_rabbit_app_id_path__")

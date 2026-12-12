@@ -91,6 +91,7 @@
                         </group>
                         <group name="group_settings" string="Settings">
                             <field name="throttling_threshold"/>
+                            <field name="app_id"/>
                         </group>
                     </group>
                 </sheet>

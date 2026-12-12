@@ -55,6 +55,7 @@ class TestUnstorableMessage(TransactionCase):
             method=SimpleNamespace(routing_key="unstorable.test", delivery_tag=1),
             properties=SimpleNamespace(
                 correlation_id=None,
+                app_id=None,
                 message_id="unstorable-test-message",
                 type=None,
                 timestamp=None,

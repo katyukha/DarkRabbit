@@ -81,6 +81,7 @@ class TestEventProcessor(TransactionCase):
                     ),
                     properties=SimpleNamespace(
                         correlation_id=None,
+                        app_id=None,
                         message_id=f"processor-test-{body}",
                         type=None,
                         timestamp=None,

@@ -40,6 +40,7 @@
                             <field name="message_type"/>
                             <field name="message_id" widget="CopyClipboardChar"/>
                             <field name="correlation_id" widget="CopyClipboardChar"/>
+                            <field name="app_id"/>
                             <field name="content_type"/>
                         </group>
                         <group colspan="2" string="Body">

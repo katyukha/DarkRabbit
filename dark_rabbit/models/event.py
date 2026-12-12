@@ -50,6 +50,14 @@ class DarkRabbitEvent(models.Model):
         "If message properties do not provide one, "
         "then handler may find it in the body of the message.",
     )
+    app_id = fields.Char(
+        string="App ID",
+        readonly=True,
+        index="btree_not_null",
+        help="App ID (the sender) from message properties. "
+        "If message properties do not provide one, "
+        "then handler may find it in the body of the message.",
+    )
     timestamp = BigInt(
         index=True, readonly=True, help="Timestamp from message properties"
     )
@@ -139,13 +147,13 @@ class DarkRabbitEvent(models.Model):
         # TODO: Use SQL to ensure connect, queue and handler_id still exists
         # TODO: Avoid duplication, if message_id is available
 
+        handler = self.env["dark.rabbit.handler"].browse(message.handler_id)
         correlation_id = message.properties.correlation_id
-        if not correlation_id and message.handler_id:
-            correlation_id = (
-                self.env["dark.rabbit.handler"]
-                .browse(message.handler_id)
-                ._dark_rabbit_get_correlation_id(message.body)
-            )
+        if not correlation_id and handler:
+            correlation_id = handler._dark_rabbit_get_correlation_id(message.body)
+        app_id = message.properties.app_id
+        if not app_id and handler:
+            app_id = handler._dark_rabbit_get_app_id(message.body)
 
         values = {
             "connection_id": message.connection_id,
@@ -155,6 +163,7 @@ class DarkRabbitEvent(models.Model):
             "state": "pending" if message.handler_id else "unhandled",
             "body": message.body,
             "correlation_id": correlation_id,
+            "app_id": app_id,
             "message_id": message.properties.message_id,
             "message_type": message.properties.type,
             "timestamp": message.properties.timestamp,

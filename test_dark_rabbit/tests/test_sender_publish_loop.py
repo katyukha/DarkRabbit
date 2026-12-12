@@ -227,3 +227,13 @@ class TestPublishLoop(TransactionCase):
         self.assertEqual(len(self.published), 1, "stopped after the channel closed")
         self.assertEqual((result.total, result.sent, result.skipped), (3, 1, 2))
         self.assertTrue(publisher.scheduled_reload)
+
+    # ------------------------------------------------------------- app_id
+
+    def test_app_id_of_event_is_published(self):
+        event = self._event(self.conn_a, 0)
+        event.app_id = "unit-1"
+        publisher = mock.Mock()
+        # setUp replaced _publish_event on the instance; call the real one
+        DarkRabbitSenderWorker._publish_event(self.worker, publisher, event)
+        self.assertEqual(publisher.publish.call_args.kwargs["app_id"], "unit-1")

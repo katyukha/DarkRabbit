@@ -122,6 +122,7 @@ class DarkRabbitSenderWorker(AbstractBackgroundServiceWorker):
                 timestamp=timestamp,
                 message_type=event.message_type,
                 content_type=event.content_type,
+                app_id=event.app_id,
             )
         except Exception as exc:
             event.write(
