@@ -3,6 +3,8 @@ import random
 import time
 from dataclasses import dataclass
 
+from psycopg2 import errors
+
 from odoo.service.model import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
 
 from odoo.addons.generic_background_service import AbstractBackgroundServiceWorker
@@ -75,10 +77,11 @@ class ProcessingStats:
 class DarkRabbitProcessorWorker(AbstractBackgroundServiceWorker):
     """Runs handlers of stored incoming events for a single database.
 
-    Each cycle locks a batch of pending events, runs their handlers one by one,
-    each in its own savepoint, and commits them together. While another
-    processor holds the pending events, a cycle finds none and pauses as an
-    idle one does.
+    Each cycle locks a batch of pending events of one ordering key, runs their
+    handlers one by one, each in its own savepoint, and commits them together.
+    Processors in other processes take other keys; when none is left, a cycle
+    finds no events and pauses as an idle one does. A cycle that loses a key
+    to another processor is followed at once.
     """
 
     def __init__(self, *args, **kwargs):
@@ -99,8 +102,15 @@ class DarkRabbitProcessorWorker(AbstractBackgroundServiceWorker):
         self._sleep_timeout = POLLING_INTERVAL
         started = time.monotonic()
         with self.with_env() as env:
-            events = env["dark.rabbit.event"]._lock_pending(BATCH_SIZE)
-            sleep_timeout = self._process_batch(events)
+            try:
+                events = env["dark.rabbit.event"]._lock_pending(BATCH_SIZE)
+            except errors.SerializationFailure:
+                # Another processor handled the key found after this
+                # transaction started; a new transaction sees that: look
+                # again at once
+                events, sleep_timeout = env["dark.rabbit.event"], 0.0
+            else:
+                sleep_timeout = self._process_batch(events)
             # Read before the commit, which clears the cache
             processed = events.filtered(lambda event: event.state != "pending")
             batch = ProcessingStats.of_events(processed) if processed else None
@@ -156,7 +166,9 @@ class DarkRabbitProcessorWorker(AbstractBackgroundServiceWorker):
             self._concurrency_tries.pop(event.id, None)
             if time.monotonic() - started >= BATCH_TIME_LIMIT:
                 return 0
-        return 0 if len(events) == BATCH_SIZE else POLLING_INTERVAL
+        # Other keys may have events left after a short batch: pause only when
+        # none was found
+        return 0 if events else POLLING_INTERVAL
 
     def _on_concurrency_error(self, event, exc: Exception) -> float:
         """End the batch at an event whose handler hit a concurrency error.

@@ -55,6 +55,7 @@
                             <field name="message_id" widget="CopyClipboardChar"/>
                             <field name="correlation_id" widget="CopyClipboardChar"/>
                             <field name="app_id"/>
+                            <field name="ordering_key" invisible="not ordering_key"/>
                             <field name="content_type"/>
                             <field name="processed_at"/>
                             <field name="processing_time"/>
