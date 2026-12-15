@@ -8,13 +8,30 @@ from psycopg2 import errors
 
 from odoo import api, fields, models
 from odoo.service.model import PG_CONCURRENCY_EXCEPTIONS_TO_RETRY
-from odoo.tools import SQL
+from odoo.tools import SQL, config
 
 from odoo.addons.base_field_big_int import BigInt
 
 from ..tools.dark_consumer import DarkRabbitMessage
 
 _logger = logging.getLogger(__name__)
+
+# Event fields the ordering key may come from (see get_ordering_field)
+ORDERING_FIELDS = ("app_id", "correlation_id", "routing_key", "message_type")
+
+
+def get_ordering_field() -> str | None:
+    """Event field whose value is the ordering key of new events.
+
+    Set in the server config, for example ``dark_rabbit_ordering_key = app_id``.
+    Unset by default: all events share one key, so they are handled in the
+    order they were stored.
+    """
+    field = config.get("dark_rabbit_ordering_key") or None
+    if field not in (None, *ORDERING_FIELDS):
+        _logger.warning("Invalid value for dark_rabbit_ordering_key: %r", field)
+        return None
+    return field
 
 
 def _storable_body(body: bytes | str) -> str:
@@ -60,6 +77,13 @@ class DarkRabbitEvent(models.Model):
     )
     timestamp = BigInt(
         index=True, readonly=True, help="Timestamp from message properties"
+    )
+    ordering_key = fields.Char(
+        readonly=True,
+        help="Events with the same key are handled one at a time, in the order "
+        "they were stored; events with different keys may be handled in "
+        "parallel. Taken from the field named by dark_rabbit_ordering_key in "
+        "the server config; empty when it is not set or the field is empty.",
     )
     message_type = fields.Char(readonly=True, help="Type field from message properties")
     content_type = fields.Char(readonly=True, help="Content type of incoming message")
@@ -124,11 +148,20 @@ class DarkRabbitEvent(models.Model):
                 ON dark_rabbit_event (id)
                 WHERE state = 'failed';
 
-            -- Used by the processor to find pending events in id order
-            -- (see _lock_pending); its condition must match the index's.
-            CREATE INDEX IF NOT EXISTS dark_rabbit_event__pending__idx
-                ON dark_rabbit_event (id)
+            -- Used by the processor to find each ordering key's pending events
+            -- in id order (see _lock_pending); its expressions and condition
+            -- must match the index's.
+            CREATE INDEX IF NOT EXISTS dark_rabbit_event__pending_key__idx
+                ON dark_rabbit_event ((coalesce(ordering_key, '')), id)
                 WHERE state = 'pending';
+
+            -- Handled events stay in the index above, slowing the processor
+            -- down, until a vacuum removes them; by default that waits for
+            -- 20% of the table to be dead.
+            ALTER TABLE dark_rabbit_event SET (
+                autovacuum_vacuum_scale_factor = 0,
+                autovacuum_vacuum_threshold = 10000
+            );
         """)
         return res
 
@@ -169,6 +202,8 @@ class DarkRabbitEvent(models.Model):
             "timestamp": message.properties.timestamp,
             "content_type": message.properties.content_type,
         }
+        if field := get_ordering_field():
+            values["ordering_key"] = values[field]
         try:
             with self.env.cr.savepoint():
                 return self.create(values)
@@ -197,41 +232,70 @@ class DarkRabbitEvent(models.Model):
 
     @api.model
     def _lock_pending(self, limit: int):
-        """Lock and return up to ``limit`` pending events, oldest first.
+        """Lock and return up to ``limit`` pending events of one ordering key,
+        oldest first.
 
-        Events are handled in the order they were stored, so one transaction
-        at a time may hold pending events: while another one holds them
-        (another processor), or if it has just handled them, this returns no
-        events instead of taking later ones. The lock lasts until the end of
-        the transaction.
+        A transaction takes a key by locking its oldest pending event and skips
+        keys other transactions (processors) hold, so each key's events are
+        handled one transaction at a time, in the order they were stored. The
+        locks last until the end of the transaction.
+
+        :raises SerializationFailure: if another processor handled the key
+            found after this transaction started; a new transaction can try
+            at once
         """
-        # The query below must see states written through the ORM earlier in
+        # The queries below must see states written through the ORM earlier in
         # this transaction
         self.flush_model(["state"])
         try:
             # The savepoint keeps the transaction usable after these errors,
             # which are expected, and so not logged, while another processor
-            # works
+            # works; rolling it back also releases a key taken here
             with self.env.cr.savepoint(flush=False):
                 # NO KEY: the lock an update of non-key columns takes, which is
                 # all the processor does. FOR UPDATE would also keep other
                 # transactions from inserting rows that reference these events.
+                # ARRAY: the heads are found first and locked by primary key,
+                # whatever the planner estimates for the number of keys.
+                self.env.cr.execute(
+                    SQL("""
+                        SELECT coalesce(ordering_key, '') FROM dark_rabbit_event
+                         WHERE id = ANY(ARRAY(
+                             SELECT min(id)
+                               FROM dark_rabbit_event
+                              WHERE state = 'pending'
+                              GROUP BY coalesce(ordering_key, '')
+                         ))
+                         ORDER BY id
+                         LIMIT 1
+                           FOR NO KEY UPDATE SKIP LOCKED
+                        """),
+                    log_exceptions=False,
+                )
+                row = self.env.cr.fetchone()
+                if not row:
+                    return self.browse()
+                # Other processors reach a key's events only through its oldest
+                # one, locked above: nothing waits here
                 self.env.cr.execute(
                     SQL(
                         """
                         SELECT id FROM dark_rabbit_event
                          WHERE state = 'pending'
+                           AND coalesce(ordering_key, '') = %s
                          ORDER BY id
                          LIMIT %s
                            FOR NO KEY UPDATE NOWAIT
                         """,
+                        row[0],
                         limit,
                     ),
                     log_exceptions=False,
                 )
                 # Before the savepoint is released on this cursor
                 ids = [row[0] for row in self.env.cr.fetchall()]
-        except (errors.LockNotAvailable, errors.SerializationFailure):
+        except errors.LockNotAvailable:
+            # Events of the key are held by another processor
             return self.browse()
         return self.browse(ids)
 

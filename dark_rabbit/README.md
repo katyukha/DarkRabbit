@@ -15,6 +15,19 @@ server_wide_modules = base,web,generic_background_service,dark_rabbit
 
 DarkRabbit will be summoned inside ~~pentagram~~container provided by [`generic_background_service`](https://github.com/crnd-inc/generic-background-service) module.
 
+## Processors
+
+Incoming events are handled by processors, one per database by default, each in its own process. By default all events are handled one at a time, in the order they were stored.
+
+Events can instead be ordered per key, for example per sender: a processor then takes the events of one key at a time, so with more processors one key's backlog does not hold up the others. Set in the Odoo configuration file which event field is the key (`app_id`, `correlation_id`, `routing_key` or `message_type`) and how many processors to run (needs a restart):
+
+```
+dark_rabbit_ordering_key = app_id
+dark_rabbit_processors = 2
+```
+
+The key is stored with each event when it arrives, so a change applies to new events only: change it when no events are pending. Without a key, more processors do not help.
+
 ## App ID
 
 The App ID (the `app_id` message property) tells receivers who sent a message. For outgoing messages, set it in the **App ID** field of the connection, or pass it when sending; a value passed when sending takes precedence:
