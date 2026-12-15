@@ -154,6 +154,14 @@ class DarkRabbitEvent(models.Model):
             CREATE INDEX IF NOT EXISTS dark_rabbit_event__pending_key__idx
                 ON dark_rabbit_event ((coalesce(ordering_key, '')), id)
                 WHERE state = 'pending';
+
+            -- Handled events stay in the index above, slowing the processor
+            -- down, until a vacuum removes them; by default that waits for
+            -- 20% of the table to be dead.
+            ALTER TABLE dark_rabbit_event SET (
+                autovacuum_vacuum_scale_factor = 0,
+                autovacuum_vacuum_threshold = 10000
+            );
         """)
         return res
 
@@ -253,10 +261,10 @@ class DarkRabbitEvent(models.Model):
                     SQL("""
                         SELECT coalesce(ordering_key, '') FROM dark_rabbit_event
                          WHERE id = ANY(ARRAY(
-                             SELECT DISTINCT ON (coalesce(ordering_key, '')) id
+                             SELECT min(id)
                                FROM dark_rabbit_event
                               WHERE state = 'pending'
-                              ORDER BY coalesce(ordering_key, ''), id
+                              GROUP BY coalesce(ordering_key, '')
                          ))
                          ORDER BY id
                          LIMIT 1
