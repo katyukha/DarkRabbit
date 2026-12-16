@@ -19,8 +19,9 @@ class FakeRegistry:
         self.error = None
 
     def process_data_events(self):
-        while self.messages:
-            self._worker._on_message(self.messages.pop(0))
+        messages, self.messages = self.messages, []
+        if messages:
+            self._worker._on_messages(messages)
         if self.error:
             raise self.error
 
@@ -40,7 +41,7 @@ class TestConsumerPollSleep(TransactionCase):
 
         self.worker.with_env = lambda: contextlib.nullcontext(self.env)
         patcher = mock.patch.object(
-            type(self.env["dark.rabbit.event"]), "store_message"
+            type(self.env["dark.rabbit.event"]), "store_messages"
         )
         self.handle = patcher.start()
         self.addCleanup(patcher.stop)

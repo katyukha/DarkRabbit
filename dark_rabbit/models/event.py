@@ -133,17 +133,7 @@ class DarkRabbitEvent(models.Model):
         return res
 
     @api.model
-    def store_message(self, message: DarkRabbitMessage):
-        """Save the message as an event, without running its handler.
-
-        The processor service runs the handler later (see ``_process``).
-
-        A message that cannot be stored as it is (for example a body that is
-        not valid UTF-8) would come back on every redelivery and block the
-        queue. It is stored as a failed event instead, with the parts of the
-        body PostgreSQL cannot store as text escaped. Database errors are
-        raised, so that the consumer requeues the message.
-        """
+    def _prepare_message_values(self, message: DarkRabbitMessage) -> dict:
         # TODO: Use SQL to ensure connect, queue and handler_id still exists
         # TODO: Avoid duplication, if message_id is available
 
@@ -169,6 +159,41 @@ class DarkRabbitEvent(models.Model):
             "timestamp": message.properties.timestamp,
             "content_type": message.properties.content_type,
         }
+        return values
+
+    @api.model
+    def store_messages(self, messages: list[DarkRabbitMessage]):
+        """Save the messages as events, in the given order.
+
+        If they cannot be saved together, they are saved one by one, so that
+        a bad message does not affect the others (see ``store_message``).
+        """
+        try:
+            with self.env.cr.savepoint():
+                return self.create([self._prepare_message_values(m) for m in messages])
+        except (psycopg2.OperationalError, psycopg2.InterfaceError):
+            raise
+        except Exception:
+            _logger.warning(
+                "Cannot store %s messages together, storing them one by one",
+                len(messages),
+                exc_info=True,
+            )
+            return self.union(*[self.store_message(m) for m in messages])
+
+    @api.model
+    def store_message(self, message: DarkRabbitMessage):
+        """Save the message as an event, without running its handler.
+
+        The processor service runs the handler later (see ``_process``).
+
+        A message that cannot be stored as it is (for example a body that is
+        not valid UTF-8) would come back on every redelivery and block the
+        queue. It is stored as a failed event instead, with the parts of the
+        body PostgreSQL cannot store as text escaped. Database errors are
+        raised, so that the consumer requeues the message.
+        """
+        values = self._prepare_message_values(message)
         try:
             with self.env.cr.savepoint():
                 return self.create(values)
