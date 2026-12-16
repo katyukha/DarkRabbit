@@ -34,7 +34,7 @@ class DarkRabbitConsumerWorker(AbstractBackgroundServiceWorker):
         self._consumer_registry = DarkConnectionPool(
             connection_factory=lambda config: DarkRabbitConsumer(
                 consumer_config=config,
-                callback_on_message=self._on_message,
+                callback_on_messages=self._on_messages,
             )
         )
 
@@ -86,14 +86,15 @@ class DarkRabbitConsumerWorker(AbstractBackgroundServiceWorker):
     def on_shutdown(self):
         self._consumer_registry.close_all()
 
-    def _on_message(self, message: DarkRabbitMessage):
+    def _on_messages(self, messages: list[DarkRabbitMessage]):
         self._got_message = True
 
-        # The next message is taken only after this one is stored; the
-        # processor service runs its handler. If the database fails, the error
-        # reaches the consumer, which requeues the message.
+        # The next messages are taken only after these are stored, in one
+        # transaction; the processor service runs their handlers. If the
+        # database fails, the error reaches the consumer, which returns the
+        # messages to the queue.
         with self.with_env() as env:
-            env["dark.rabbit.event"].store_message(message)
+            env["dark.rabbit.event"].store_messages(messages)
 
     def run_service(self):
         self._got_message = False
