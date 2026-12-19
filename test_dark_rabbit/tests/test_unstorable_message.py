@@ -72,7 +72,7 @@ class TestUnstorableMessage(TransactionCase):
 
     @mute_logger(EVENT_LOGGER)
     def test_invalid_utf8_is_stored_as_failed(self):
-        self.worker._on_message(self._message(b'{"name": "caf\xe9"}'))
+        self.worker._on_messages([self._message(b'{"name": "caf\xe9"}')])
         event = self._events()
         self.assertEqual(len(event), 1)
         self.assertEqual(event.state, "failed")
@@ -83,18 +83,43 @@ class TestUnstorableMessage(TransactionCase):
 
     @mute_logger(EVENT_LOGGER, SQL_LOGGER)
     def test_nul_character_is_stored_as_failed(self):
-        self.worker._on_message(self._message(b'{"name": "a\x00b"}'))
+        self.worker._on_messages([self._message(b'{"name": "a\x00b"}')])
         event = self._events()
         self.assertEqual(len(event), 1)
         self.assertEqual(event.state, "failed")
         self.assertEqual(event.body, '{"name": "a\\x00b"}')
+
+    def test_batch_is_stored_in_order(self):
+        bodies = ['{"name": "1"}', '{"name": "2"}', '{"name": "3"}']
+        with patch.object(type(self.Event), "store_message") as store_one:
+            self.worker._on_messages([self._message(b.encode()) for b in bodies])
+        store_one.assert_not_called()
+        events = self._events().sorted("id")
+        self.assertEqual(events.mapped("body"), bodies)
+        self.assertEqual(set(events.mapped("state")), {"pending"})
+
+    @mute_logger(EVENT_LOGGER, SQL_LOGGER)
+    def test_bad_message_does_not_affect_its_batch(self):
+        self.worker._on_messages(
+            [
+                self._message(b'{"name": "1"}'),
+                self._message(b'{"name": "a\x00b"}'),
+                self._message(b'{"name": "3"}'),
+            ]
+        )
+        events = self._events().sorted("id")
+        self.assertEqual(events.mapped("state"), ["pending", "failed", "pending"])
+        self.assertEqual(
+            events.mapped("body"),
+            ['{"name": "1"}', '{"name": "a\\x00b"}', '{"name": "3"}'],
+        )
 
     def test_connection_error_is_raised_for_requeue(self):
         with (
             patch.object(
                 type(self.Event),
                 "create",
-                # A second call would store a failed event instead of raising
+                # A second call would store the message alone instead of raising
                 side_effect=[
                     psycopg2.OperationalError("server closed the connection"),
                     self.Event,
@@ -102,7 +127,7 @@ class TestUnstorableMessage(TransactionCase):
             ),
             self.assertRaises(psycopg2.OperationalError),
         ):
-            self.worker._on_message(self._message(b'{"name": "ok"}'))
+            self.worker._on_messages([self._message(b'{"name": "ok"}')])
         self.assertFalse(self._events())
 
     @mute_logger(EVENT_LOGGER)
@@ -111,8 +136,12 @@ class TestUnstorableMessage(TransactionCase):
             patch.object(
                 type(self.Event),
                 "create",
-                side_effect=[ValueError("store"), ValueError("store failed event")],
+                side_effect=[
+                    ValueError("store batch"),
+                    ValueError("store"),
+                    ValueError("store failed event"),
+                ],
             ),
             self.assertRaisesRegex(ValueError, "store failed event"),
         ):
-            self.worker._on_message(self._message(b'{"name": "ok"}'))
+            self.worker._on_messages([self._message(b'{"name": "ok"}')])

@@ -6,15 +6,18 @@ from typing import Literal
 from pika.adapters.blocking_connection import BlockingChannel
 from pika.spec import Basic, BasicProperties
 
-from .dark_connection_base import DarkRabbitConnectionBase
+from .dark_connection_base import (
+    DEFAULT_PROCESS_EVENTS_TIME_LIMIT,
+    DarkRabbitConnectionBase,
+)
 
-# One message at a time: on a failure or restart only this message is
-# delivered again, so the order of events is kept.
-DEFAULT_PREFETCH_COUNT = 1
+# Unconfirmed messages the broker may send per queue: the most messages of one
+# queue stored in one batch, and delivered again after a crash.
+DEFAULT_PREFETCH_COUNT = 50
 
-#: Pause before a failed message is returned to the queue, so that a message
+#: Pause before a failed batch is returned to the queue, so that a batch
 #: that keeps failing (e.g. database is down) does not loop without a break.
-NACK_DELAY = 1  # seconds
+REQUEUE_DELAY = 1  # seconds
 
 _logger = logging.getLogger(__name__)
 
@@ -41,11 +44,9 @@ class DarkRabbitMessage:
         self.queue_id = queue_id
         self.handler_id = handler_id
 
-    def ack(self) -> None:
-        self.channel.basic_ack(delivery_tag=self.method.delivery_tag)
-
-    def nack(self, requeue: bool = True) -> None:
-        self.channel.basic_nack(delivery_tag=self.method.delivery_tag, requeue=requeue)
+    def ack(self, multiple: bool = False) -> None:
+        """Confirm the message; with ``multiple``, all earlier ones too"""
+        self.channel.basic_ack(delivery_tag=self.method.delivery_tag, multiple=multiple)
 
     def __str__(self) -> str:
         return (
@@ -56,6 +57,7 @@ class DarkRabbitMessage:
 
 
 MessageCallback = Callable[[DarkRabbitMessage], None]
+BatchCallback = Callable[[list[DarkRabbitMessage]], None]
 
 
 class DarkRabbitCallBack:
@@ -101,18 +103,20 @@ class DarkRabbitConsumer(DarkRabbitConnectionBase):
     def __init__(
         self,
         consumer_config: dict,
-        callback_on_message: MessageCallback,
+        callback_on_messages: BatchCallback,
         prefetch_count: int = DEFAULT_PREFETCH_COUNT,
     ) -> None:
         super().__init__(consumer_config)
+
+        self._callback_on_messages = callback_on_messages
+        # Messages received in the current polling call, oldest first
+        self._batch: list[DarkRabbitMessage] = []
 
         # Explicitely start connection
         self.connect()
 
         # This will start the connection
         self.channel.basic_qos(prefetch_count=prefetch_count)
-
-        self._callback_on_message = callback_on_message
 
         # # Configure listening on specified queues
         for queue_config in self._config["listen_queues"]:
@@ -129,17 +133,32 @@ class DarkRabbitConsumer(DarkRabbitConnectionBase):
             )
 
     def _on_message(self, message: DarkRabbitMessage) -> None:
+        self._batch.append(message)
+
+    def process_data_events(
+        self, time_limit: float = DEFAULT_PROCESS_EVENTS_TIME_LIMIT
+    ) -> None:
+        """Wait for messages and handle those that arrived as one batch.
+
+        Waiting ends as soon as any arrive, so a batch grows only when
+        messages come faster than they are handled.
+        """
+        super().process_data_events(time_limit=time_limit)
+        batch, self._batch = self._batch, []
+        if not batch:
+            return
         try:
-            self._callback_on_message(message)
+            self._callback_on_messages(batch)
         except Exception:
-            _logger.error("Cannot process message %s", message, exc_info=True)
-            time.sleep(NACK_DELAY)
-            message.nack()
-            # TODO: Compute fail rate, and if fail rate reaches dangerous
-            # values (more than 5 seconds), then nack without requeue.
-            # Possibly suspend consumer for some period of time.
+            _logger.error("Cannot process %s messages", len(batch), exc_info=True)
+            time.sleep(REQUEUE_DELAY)
+            # The broker returns all unconfirmed messages to the queue, those
+            # already received but not handled included, and the pool
+            # reconnects. A nack would let those later messages be stored
+            # before this batch comes back.
+            self.close()
         else:
-            message.ack()
+            batch[-1].ack(multiple=True)
 
     def poll_events(self) -> None:
         self.process_data_events()

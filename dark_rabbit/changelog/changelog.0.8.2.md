@@ -1,0 +1,3 @@
+- [IMP] Incoming events: the consumer stores messages in batches of up to 50 per transaction instead of one by one, so it keeps up with much higher message rates. Messages are acknowledged only after their batch is committed. If a batch cannot be stored together, its messages are stored one by one, so one bad message does not hold back the others.
+- [IMP] Incoming events: when the consumer cannot store a batch, for example because it lost its database connection, it reconnects to RabbitMQ, which delivers the unacknowledged messages again. A batch whose acknowledgement does not reach RabbitMQ is stored again.
+- [ADD] API: `dark.rabbit.event.store_messages` stores several messages in one call.
