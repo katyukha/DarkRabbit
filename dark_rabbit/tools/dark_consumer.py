@@ -152,10 +152,10 @@ class DarkRabbitConsumer(DarkRabbitConnectionBase):
         except Exception:
             _logger.error("Cannot process %s messages", len(batch), exc_info=True)
             time.sleep(REQUEUE_DELAY)
-            # The broker returns unconfirmed messages to the queue, and the
-            # pool reconnects. A nack would not do: newer messages may already
-            # be on their way, so they would be stored first, and confirming
-            # them would also confirm this batch.
+            # The broker returns all unconfirmed messages to the queue, those
+            # already received but not handled included, and the pool
+            # reconnects. A nack would let those later messages be stored
+            # before this batch comes back.
             self.close()
         else:
             batch[-1].ack(multiple=True)
