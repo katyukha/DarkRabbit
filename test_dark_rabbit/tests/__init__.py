@@ -7,3 +7,4 @@ from . import test_consumer_poll_sleep
 from . import test_consumer_batch
 from . import test_unstorable_message
 from . import test_event_processor
+from . import test_handler_registration
